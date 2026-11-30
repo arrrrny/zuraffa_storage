@@ -1,0 +1,141 @@
+{
+  "id": "2026-11-30-233652",
+  "generated_at": "2026-11-30T20:36:52.458085Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "1-overview",
+      "title": "Overview",
+      "file": "1-overview.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-quick-start",
+      "title": "Quick Start",
+      "file": "2-quick-start.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-configuring-and-using-the-s3-minio-object-client",
+      "title": "Configuring and Using the S3/MinIO Object Client",
+      "file": "3-configuring-and-using-the-s3-minio-object-client.md",
+      "section": "Get Started",
+      "group": "Core Usage \u0026 Workflows",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-publishing-build-and-failure-artifacts-with-upload-hooks",
+      "title": "Publishing Build and Failure Artifacts with Upload Hooks",
+      "file": "4-publishing-build-and-failure-artifacts-with-upload-hooks.md",
+      "section": "Get Started",
+      "group": "Core Usage \u0026 Workflows",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "5-enabling-the-storage-capability-in-zuraffa-projects",
+      "title": "Enabling the Storage Capability in Zuraffa Projects",
+      "file": "5-enabling-the-storage-capability-in-zuraffa-projects.md",
+      "section": "Get Started",
+      "group": "Core Usage \u0026 Workflows",
+      "level": "Beginner"
+    },
+    {
+      "slug": "6-companion-package-architecture-and-dependency-isolation",
+      "title": "Companion Package Architecture and Dependency Isolation",
+      "file": "6-companion-package-architecture-and-dependency-isolation.md",
+      "section": "Deep Dive",
+      "group": "Architecture \u0026 Design Philosophy",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "7-result-style-wrapper-design-over-zuraffa_minio",
+      "title": "Result-Style Wrapper Design over zuraffa_minio",
+      "file": "7-result-style-wrapper-design-over-zuraffa_minio.md",
+      "section": "Deep Dive",
+      "group": "Architecture \u0026 Design Philosophy",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "8-artifact-publisher-hook-registry-and-priority-dispatch",
+      "title": "Artifact Publisher Hook Registry and Priority Dispatch",
+      "file": "8-artifact-publisher-hook-registry-and-priority-dispatch.md",
+      "section": "Deep Dive",
+      "group": "Architecture \u0026 Design Philosophy",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "9-reason-first-object-key-structuring-and-folder-normalization",
+      "title": "Reason-First Object Key Structuring and Folder Normalization",
+      "file": "9-reason-first-object-key-structuring-and-folder-normalization.md",
+      "section": "Deep Dive",
+      "group": "Object Storage \u0026 Key Organization",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "10-http-header-and-s3-metadata-sanitization",
+      "title": "HTTP Header and S3 Metadata Sanitization",
+      "file": "10-http-header-and-s3-metadata-sanitization.md",
+      "section": "Deep Dive",
+      "group": "Object Storage \u0026 Key Organization",
+      "level": "Advanced"
+    },
+    {
+      "slug": "11-content-type-detection-and-extension-mapping",
+      "title": "Content-Type Detection and Extension Mapping",
+      "file": "11-content-type-detection-and-extension-mapping.md",
+      "section": "Deep Dive",
+      "group": "Object Storage \u0026 Key Organization",
+      "level": "Beginner"
+    },
+    {
+      "slug": "12-presigned-urls-and-object-lifecycle-operations",
+      "title": "Presigned URLs and Object Lifecycle Operations",
+      "file": "12-presigned-urls-and-object-lifecycle-operations.md",
+      "section": "Deep Dive",
+      "group": "Object Storage \u0026 Key Organization",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "13-unit-testing-with-capturing-fakes-and-hook-isolation",
+      "title": "Unit Testing with Capturing Fakes and Hook Isolation",
+      "file": "13-unit-testing-with-capturing-fakes-and-hook-isolation.md",
+      "section": "Deep Dive",
+      "group": "Testing, Quality Gates \u0026 Release Lifecycle",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "14-environment-driven-minio-integration-testing",
+      "title": "Environment-Driven MinIO Integration Testing",
+      "file": "14-environment-driven-minio-integration-testing.md",
+      "section": "Deep Dive",
+      "group": "Testing, Quality Gates \u0026 Release Lifecycle",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "15-local-ci-execution-and-workflow-synchronization",
+      "title": "Local CI Execution and Workflow Synchronization",
+      "file": "15-local-ci-execution-and-workflow-synchronization.md",
+      "section": "Deep Dive",
+      "group": "Testing, Quality Gates \u0026 Release Lifecycle",
+      "level": "Advanced"
+    },
+    {
+      "slug": "16-fleet-mono-versioning-and-pub-dev-publishing-workflow",
+      "title": "Fleet Mono-Versioning and pub.dev Publishing Workflow",
+      "file": "16-fleet-mono-versioning-and-pub-dev-publishing-workflow.md",
+      "section": "Deep Dive",
+      "group": "Testing, Quality Gates \u0026 Release Lifecycle",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "17-backward-compatibility-and-api-migration",
+      "title": "Backward Compatibility and API Migration",
+      "file": "17-backward-compatibility-and-api-migration.md",
+      "section": "Deep Dive",
+      "group": "Testing, Quality Gates \u0026 Release Lifecycle",
+      "level": "Beginner"
+    }
+  ]
+}
