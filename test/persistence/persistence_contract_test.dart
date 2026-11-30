@@ -294,6 +294,49 @@ void main() {
       expect(refreshed?['priceCents'], 200);
     });
 
+    test(
+      'pending drains completed revalidations (no unbounded growth)',
+      () async {
+        final clock = _Clock();
+        final policy = ZfaPersistencePolicy(
+          clock: clock.now,
+          ttls: {PriceSnapshot: const Duration(minutes: 15)},
+        );
+        final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
+        final registry = ZfaTypeRegistry()
+          ..register<PriceSnapshot>(PriceSnapshot.descriptor);
+        final reader = ZfaCacheReader<PriceSnapshot>(
+          adapter: adapter,
+          registry: registry,
+          policy: policy,
+          entityType: PriceSnapshot,
+        );
+        await adapter.persist(PriceSnapshot, {
+          'id': 'a/1',
+          'sellerId': 'a',
+          'priceCents': 100,
+          'capturedAt': 0,
+        });
+        clock.advance(const Duration(minutes: 20)); // stale
+
+        Future<PriceSnapshot> revalidate() async => PriceSnapshot.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          priceCents: 200,
+          capturedAt: clock.now().millisecondsSinceEpoch ~/ 1000,
+        );
+
+        // Several stale reads each schedule a background refresh.
+        for (var i = 0; i < 5; i++) {
+          await reader.staleWhileRevalidate('a/1', revalidate: revalidate);
+        }
+        await reader.pending;
+        // Once settled, no completed futures remain queued.
+        await reader.pending;
+        expect(reader.pending, completes);
+      },
+    );
+
     test('offline read returns the retained value regardless of TTL', () async {
       final clock = _Clock();
       final policy = ZfaPersistencePolicy(

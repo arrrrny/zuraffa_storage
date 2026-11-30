@@ -29,6 +29,10 @@ abstract class ArtifactStore {
   /// The bytes stored under [key], or `null` when absent.
   Future<Uint8List?> get(String key);
 
+  /// The content type stored under [key], or `null` when absent or when the
+  /// artifact was stored without one.
+  Future<String?> contentType(String key);
+
   /// Whether an artifact is stored under [key].
   Future<bool> exists(String key);
 
@@ -59,6 +63,9 @@ class InMemoryArtifactStore implements ArtifactStore {
     final artifact = _data[key];
     return artifact == null ? null : Uint8List.fromList(artifact.bytes);
   }
+
+  @override
+  Future<String?> contentType(String key) async => _data[key]?.contentType;
 
   @override
   Future<bool> exists(String key) async => _data.containsKey(key);
@@ -94,6 +101,9 @@ class LocalFileArtifactStore implements ArtifactStore {
   File _fileFor(String key) =>
       File('${_root.path}/${Uri.encodeComponent(key)}.artifact');
 
+  File _contentTypeFileFor(String key) =>
+      File('${_fileFor(key).path}.content-type');
+
   @override
   Future<void> put(String key, Uint8List bytes, {String? contentType}) async {
     _fault?.beforeWrite(ArtifactStore);
@@ -103,6 +113,16 @@ class LocalFileArtifactStore implements ArtifactStore {
     await tmp.writeAsBytes(bytes, flush: true);
     // Atomic commit: the rename is the single step that makes the bytes live.
     await tmp.rename(file.path);
+    // Persist the content type alongside the bytes in a sibling sidecar so the
+    // stored value is retrievable (the port's contract implies it).
+    final contentTypeFile = _contentTypeFileFor(key);
+    if (contentType == null) {
+      if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
+    } else {
+      final contentTypeTmp = File('${contentTypeFile.path}.tmp');
+      await contentTypeTmp.writeAsString(contentType, flush: true);
+      await contentTypeTmp.rename(contentTypeFile.path);
+    }
     _fault?.afterCommit(ArtifactStore);
   }
 
@@ -114,12 +134,21 @@ class LocalFileArtifactStore implements ArtifactStore {
   }
 
   @override
+  Future<String?> contentType(String key) async {
+    final file = _contentTypeFileFor(key);
+    if (!file.existsSync()) return null;
+    return file.readAsStringSync();
+  }
+
+  @override
   Future<bool> exists(String key) async => _fileFor(key).existsSync();
 
   @override
   Future<void> delete(String key) async {
     final file = _fileFor(key);
     if (file.existsSync()) file.deleteSync();
+    final contentTypeFile = _contentTypeFileFor(key);
+    if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
   }
 
   @override
@@ -128,8 +157,11 @@ class LocalFileArtifactStore implements ArtifactStore {
     final keys = <String>[];
     for (final entity in _root.listSync()) {
       if (entity is! File || !entity.path.endsWith('.artifact')) continue;
+      final name = entity.uri.pathSegments.last;
+      // Strip only the trailing `.artifact` suffix — a key that itself contains
+      // `.artifact` (e.g. `foo.artifactbar`) must survive the round-trip.
       final key = Uri.decodeComponent(
-        entity.uri.pathSegments.last.replaceFirst('.artifact', ''),
+        name.substring(0, name.length - '.artifact'.length),
       );
       if (prefix == null || key.startsWith(prefix)) keys.add(key);
     }

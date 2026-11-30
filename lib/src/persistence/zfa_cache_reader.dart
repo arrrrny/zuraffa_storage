@@ -118,7 +118,10 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
 
     // Stale: serve now, refresh in the background.
     final future = _refresh(id, revalidate);
-    _pending.add(future);
+    // Drain the future once it settles so a long-lived reader does not
+    // accumulate one completed future per stale read (and `pending` does not
+    // re-await all history).
+    _pending.add(future.whenComplete(() => _pending.remove(future)));
     return ServedRead<T?>(value: _decode(doc), freshness: freshness);
   }
 

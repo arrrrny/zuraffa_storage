@@ -44,6 +44,25 @@ void main() {
       expect(got?.length, big.length);
       expect(got, equals(big));
     });
+
+    test('contentType round-trips and is null when unset', () async {
+      final store = InMemoryArtifactStore();
+      await store.put(
+        'a/b.html',
+        Uint8List.fromList([1]),
+        contentType: 'text/html',
+      );
+      expect(await store.contentType('a/b.html'), 'text/html');
+      await store.put('a/c.bin', Uint8List.fromList([2]));
+      expect(await store.contentType('a/c.bin'), isNull);
+      expect(await store.contentType('missing'), isNull);
+    });
+
+    test('a key containing the suffix survives list() round-trip', () async {
+      final store = InMemoryArtifactStore();
+      await store.put('foo.artifactbar', Uint8List.fromList([1]));
+      expect(await store.list(), ['foo.artifactbar']);
+    });
   });
 
   group('LocalFileArtifactStore', () {
@@ -95,5 +114,32 @@ void main() {
       expect(got, equals(big));
       await dir.delete(recursive: true);
     });
+
+    test('contentType persists through disk and clears on delete', () async {
+      final dir = await Directory.systemTemp.createTemp('zfa_art_2_');
+      final store = LocalFileArtifactStore(directory: dir.path);
+      await store.put(
+        'scan/x.png',
+        Uint8List.fromList([1]),
+        contentType: 'image/png',
+      );
+      expect(await store.contentType('scan/x.png'), 'image/png');
+      await store.put('scan/y.bin', Uint8List.fromList([2]));
+      expect(await store.contentType('scan/y.bin'), isNull);
+      await store.delete('scan/x.png');
+      expect(await store.contentType('scan/x.png'), isNull);
+      await dir.delete(recursive: true);
+    });
+
+    test(
+      'a key containing the suffix survives list() round-trip through disk',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('zfa_art_2_');
+        final store = LocalFileArtifactStore(directory: dir.path);
+        await store.put('foo.artifactbar', Uint8List.fromList([1]));
+        expect(await store.list(), ['foo.artifactbar']);
+        await dir.delete(recursive: true);
+      },
+    );
   });
 }

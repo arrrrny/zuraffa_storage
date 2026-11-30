@@ -156,7 +156,11 @@ class InMemoryZfaPersistenceAdapter extends ZfaFreshnessAdapter {
   static Object? _clone(Object? value) {
     if (value is Map<String, Object?>) return _deepCopy(value);
     if (value is Map) return Map<String, Object?>.from(value);
-    if (value is List) return List<Object?>.unmodifiable(value);
+    if (value is List) {
+      // Deep-clone each element — wrapping alone leaves nested maps aliased to
+      // the stored record, breaking the adapter's isolation guarantee.
+      return List<Object?>.unmodifiable(value.map(_clone));
+    }
     return value;
   }
 }

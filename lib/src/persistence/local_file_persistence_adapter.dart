@@ -144,8 +144,11 @@ class LocalFileZfaPersistenceAdapter extends ZfaFreshnessAdapter {
     final result = <StoredDocument>[];
     for (final entity in dir.listSync()) {
       if (entity is! File || !entity.path.endsWith('.json')) continue;
+      final name = entity.uri.pathSegments.last;
+      // Strip only the trailing `.json` suffix — an id that itself contains
+      // `.json` (e.g. `foo.jsonbar`) must survive the round-trip.
       final id = Uri.decodeComponent(
-        entity.uri.pathSegments.last.replaceFirst('.json', ''),
+        name.substring(0, name.length - '.json'.length),
       );
       final doc = readRaw(entityType, id);
       if (doc != null) result.add(doc);
