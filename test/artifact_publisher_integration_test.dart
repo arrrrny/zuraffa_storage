@@ -451,7 +451,8 @@ void main() {
     });
 
     tearDown(() {
-      Zuraffa.disposeFailureHooks();
+      // v8 removed Zuraffa.disposeFailureHooks(); unregister the hook by id.
+      Zuraffa.unregisterArtifactHook('minio-artifact');
     });
 
     test('Zuraffa.publishArtifact uploads and is retrievable', () async {

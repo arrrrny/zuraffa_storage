@@ -1,3 +1,24 @@
+## 8.0.0-dev.1 - 2026-11-30
+
+v8 persistence boundary (issue #2, STO-V8-000): `ZfaPersistenceAdapter`
+backends for versioned documents and `ZorphyPatch` commits, plus a separate
+`ArtifactStore` port for large raw payloads.
+
+- `InMemoryZfaPersistenceAdapter` / `LocalFileZfaPersistenceAdapter` implement
+  the v8 `ZfaPersistenceAdapter` contract with an injected clock, per-document
+  freshness (TTL) and independent per-document retention, atomic file commits
+  (temp file + rename), schema migrations, and deterministic fault injection
+  (`WriteFaultInjector`, `CommitPhase`, `SimulatedCrash`).
+- `ZfaFreshnessAdapter` adds retained-but-stale reads (`readRaw` /
+  `readAllRaw`); `classifyFreshness` / `Freshness` and `ZfaCacheReader` provide
+  fresh, stale-while-revalidate and offline reads.
+- `ArtifactStore` port with `InMemoryArtifactStore` and `LocalFileArtifactStore`
+  (atomic, fault-injectable) for large binary payloads.
+- Seller-scoped reference documents `Listing` / `PriceSnapshot` (generated
+  `@ZorphyEntity` types) and the `sellerKey` composite-identity helper.
+- Fleet mono-version bump to `8.0.0-dev.1`; `zuraffa` constraint moves to
+  `^8.0.0-dev.1`.
+
 ## 7.6.1 - 2026-11-20
 
 7.6.1: pub.dev score improvements across the fleet — added a pana-recognized example/README.md to 12 packages (zuraffa_observability, session, storage, graphql, minio, tui, ffi, vendure, flutter, inappwebview, ocr, purchase); cleared all analyzer infos in zuraffa and zuraffa_flutter (deprecated flutter/material.dart -> material_ui, withOpacity -> withValues) for 50/50 static analysis.

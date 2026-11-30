@@ -31,6 +31,12 @@ for the full migration map.
   `Zuraffa.registerArtifactHook`
 - `MinioUploadHook` — failure-artifact upload wiring for the same hook
   registry
+- **v8 persistence boundary** (issue #2) — `ZfaPersistenceAdapter` backends
+  (`InMemoryZfaPersistenceAdapter`, `LocalFileZfaPersistenceAdapter`) with an
+  injected clock, per-document TTL + retention, atomic commits, schema
+  migrations and deterministic fault injection; a separate `ArtifactStore`
+  port for large raw payloads; and `ZfaCacheReader` for fresh /
+  stale-while-revalidate / offline reads.
 
 ## Install
 
@@ -38,7 +44,7 @@ for the full migration map.
 dart pub add zuraffa_storage
 ```
 
-Requires `zuraffa: ^7.6.1`.
+Requires `zuraffa: ^8.0.0-dev.1`.
 
 ## Usage
 
@@ -59,19 +65,22 @@ import 'package:zuraffa_storage/zuraffa_storage.dart';
 This repository is a standalone split from the core `zuraffa` monorepo
 (issue [#1690](https://github.com/arrrrny/zuraffa/issues/1690) §4) with full
 git history preserved. Its `pubspec.yaml` declares a hosted
-`zuraffa: ^7.6.1` constraint plus a `dependency_overrides` entry resolving
-`zuraffa` to the local core checkout — so a sibling checkout of
-[arrrrny/zuraffa](https://github.com/arrrrny/zuraffa) at `../zuraffa` is
-required for `dart pub get`, `dart analyze`, and `dart test`:
+`zuraffa: ^8.0.0-dev.1` constraint — the published core version resolves the
+dependency, with no local `dependency_overrides`.
 
-```text
-~/Developer/
-├── zuraffa/          # core checkout (any branch)
-└── zuraffa_storage/  # this repository
+The v8 documents `Listing` / `PriceSnapshot` are generated `@ZorphyEntity`
+types; regenerate their `.zorphy.dart` parts with `dart run build_runner build`
+(never edit the generated files by hand).
+
+Run the gate before releasing:
+
+```bash
+dart format --set-exit-if-changed .
+dart analyze
+dart test -j 2
 ```
 
-CI provides that sibling checkout automatically. See
-[PUBLISH.md](PUBLISH.md) before releasing.
+See [PUBLISH.md](PUBLISH.md) before releasing.
 
 ## Links
 

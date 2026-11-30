@@ -377,34 +377,9 @@ void main() {
     });
   });
 
-  group('FailureContext backward compatibility', () {
-    test('toArtifactContext preserves pathSegments', () {
-      final fc = FailureContext(
-        failure: const NetworkFailure('timeout'),
-        stackTrace: StackTrace.current,
-        useCaseName: 'TestUseCase',
-        metadata: {'taskId': '123', 'html': '<div>fail</div>'},
-        pathSegments: ['us', 'amazon'],
-      );
-
-      final ac = fc.toArtifactContext();
-
-      expect(ac.pathSegments, ['us', 'amazon']);
-      expect(ac.reason, 'failure');
-      expect(ac.source, 'TestUseCase');
-      expect(ac.id, '123');
-    });
-
-    test('toArtifactContext defaults pathSegments to empty', () {
-      final fc = FailureContext(
-        failure: const NetworkFailure('timeout'),
-        stackTrace: StackTrace.current,
-      );
-
-      final ac = fc.toArtifactContext();
-      expect(ac.pathSegments, isEmpty);
-    });
-  });
+  // v8 removed the v7 FailureContext / toArtifactContext backward-compat shim
+  // (the failure union is now $Failure + ArtifactContext directly); the group
+  // that exercised it is gone with the shim.
 }
 
 class _OrderTrackingHook extends ArtifactHook {
