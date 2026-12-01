@@ -1,6 +1,6 @@
 The storage companion ships `MinIOArtifactHook`, but the machinery that decides *which* hooks run and *in what order* lives one layer up in the core `zuraffa` package's `ArtifactPublisher`. This page documents that registry-and-dispatch engine as it is consumed from `zuraffa_storage`: how hooks are registered and replaced, how priority ordering is computed, how `shouldPublish` filters the candidate set, and how a single failing hook is prevented from blocking the rest. Understanding this spine is essential before you register the MinIO hook or author a custom one, because every artifact upload you trigger ultimately flows through this deterministic, fault-isolated pipeline.
 
-Sources: [minio_artifact_hook.dart](lib/src/minio_artifact_hook.dart#L85-L137), [artifact_publisher.dart](/Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/artifact_publisher.dart#L276-L300)
+Sources: [minio_artifact_hook.dart](lib/src/minio_artifact_hook.dart#L85-L137), [artifact_publisher.dart](package:zuraffa/src/core/artifact_publisher.dart#L276-L300)
 
 ## The Registry and Dispatch Model at a Glance
 
@@ -46,7 +46,7 @@ classDiagram
 
 The registry is deliberately minimal: a list, a sort, and a filter. There is no async queue, no worker pool, and no retry layer inside the publisher itself — ordering and fault isolation are the only guarantees it provides.
 
-Sources: [artifact_publisher.dart](/Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/artifact_publisher.dart#L276-L300), [minio_upload_hook.dart](lib/src/minio_upload_hook.dart#L19-L78)
+Sources: [artifact_publisher.dart](package:zuraffa/src/core/artifact_publisher.dart#L276-L300), [minio_upload_hook.dart](lib/src/minio_upload_hook.dart#L19-L78)
 
 ## Registration, Replacement, and Priority Sorting
 
@@ -63,7 +63,7 @@ The replace-by-id rule has a subtle consequence worth internalizing: `MinIOArtif
 | Default priority | `ArtifactHook.priority` | `0` (lowest runs first) |
 | MinIO priority | `MinIOArtifactHook.priority` | `100` (runs after default-priority hooks) |
 
-Sources: [artifact_publisher.dart](/Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/artifact_publisher.dart#L302-L329), [minio_artifact_hook.dart](lib/src/minio_artifact_hook.dart#L133-L137), [minio_upload_hook.dart](lib/src/minio_upload_hook.dart#L65-L73)
+Sources: [artifact_publisher.dart](package:zuraffa/src/core/artifact_publisher.dart#L302-L329), [minio_artifact_hook.dart](lib/src/minio_artifact_hook.dart#L133-L137), [minio_upload_hook.dart](lib/src/minio_upload_hook.dart#L65-L73)
 
 ## The Dispatch Sequence: Filter, Then Execute in Order
 
@@ -90,13 +90,13 @@ flowchart TD
 
 The critical ordering guarantee is that **the loop never re-sorts**; it relies entirely on the invariant established at registration time. This means priority is a *registration-time* property, not a dispatch-time one — mutating a hook's priority after registration has no effect until the hook is re-registered.
 
-Sources: [artifact_publisher.dart](/Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/artifact_publisher.dart#L337-L392)
+Sources: [artifact_publisher.dart](package:zuraffa/src/core/artifact_publisher.dart#L337-L392)
 
 ## Filtering with `shouldPublish`
 
 Each hook decides independently whether a given artifact concerns it. The base `ArtifactHook.shouldPublish` returns `true` unconditionally, so a hook that does not override it — **including `MinIOArtifactHook`, which handles every artifact** — participates in every publish. Hooks that care about only a subset of traffic (for example, only `reason == 'failure'`) override the predicate to narrow their scope. The deprecated `MinIOUploadHook` forwards `shouldPublish` to its delegate, so it inherits the delegate's accept-all behavior. Filtering happens *before* `onPublish`, so a rejected hook is never invoked and never contributes to the applicable-count log line.
 
-Sources: [artifact_publisher.dart](/Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/artifact_publisher.dart#L210-L214), [minio_upload_hook.dart](lib/src/minio_upload_hook.dart#L71-L73)
+Sources: [artifact_publisher.dart](package:zuraffa/src/core/artifact_publisher.dart#L210-L214), [minio_upload_hook.dart](lib/src/minio_upload_hook.dart#L71-L73)
 
 ## Fault Isolation and Lifecycle Guarantees
 
@@ -110,7 +110,7 @@ The publisher's most important runtime property is **per-hook fault isolation**.
 | Failure isolation | Per-hook `try/catch` + continue | `hook exception does not block other hooks` |
 | Fire-and-forget | `unawaited(publish(...))` | `publishFireAndForget` wrapper |
 
-Sources: [artifact_publisher.dart](/Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/artifact_publisher.dart#L383-L435), [artifact_publisher_test.dart](test/artifact_publisher_test.dart#L252-L313)
+Sources: [artifact_publisher.dart](package:zuraffa/src/core/artifact_publisher.dart#L383-L435), [artifact_publisher_test.dart](test/artifact_publisher_test.dart#L252-L313)
 
 ## Where to Go Next
 

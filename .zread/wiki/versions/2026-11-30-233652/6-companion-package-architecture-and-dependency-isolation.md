@@ -86,7 +86,7 @@ graph LR
     A2 -->|"override dropped for good"| B2
 ```
 
-Note that the current `pubspec.yaml` carries **no** `zuraffa` path override — only the `xml` override remains. The README's development section and the CI workflow still describe checking out a sibling core (`zuraffa-core`) and `sed`-ing a `path: ../zuraffa` override into place; that narrative reflects the older resolution model and is not present in the manifest as it stands today. Document this as an observed drift, not as current behavior.
+Note that the current `pubspec.yaml` carries **no** `zuraffa` path override — only the `xml` override remains. The README's development section and the CI workflow still describe checking out a sibling core (`zuraffa-core`) and `sed`-ing a `path: ../zuraffa` override into place; the manifest itself carries none of this — only the README and the workflow still reference it — and that narrative reflects the older resolution model, not the manifest as it stands today. Document this as an observed drift, not as current behavior.
 
 Sources: [pubspec.yaml](pubspec.yaml#L11-L23), [README.md](README.md#L59-L74), [ci.yml](.github/workflows/ci.yml#L15-L22)
 

@@ -115,7 +115,7 @@ The fleet's dependency-bump rule states the underlying principle bluntly: **publ
 
 Sources: [AGENTS.md](AGENTS.md#L239-L279), [pubspec.yaml](pubspec.yaml#L1-L23), [example/README.md](example/README.md#L1-L4)
 
-Two drift signals are visible in the current tree and are worth internalizing as *the* things this checklist catches. The committed `pubspec.lock` still records `zuraffa` and `zuraffa_minio` at `7.6.0` while the manifest declares `^7.6.1`, and its `sdks:` section records a Dart floor of `>=3.13.0 <4.0.0` against a manifest declaring `^3.11.0`. Both are stale-resolution symptoms of exactly the kind the dependency-bump rule warns about, and both are resolved by step 3 — delete the lock, re-resolve, and align the declared caret constraints to what the resolver actually picked. Separately, `README.md` still describes a local-sibling `dependency_overrides` entry as a development requirement, which contradicts both the manifest and the release notes; under the mono-version contract the install guide and the manifest must agree, so that paragraph is documentation debt to fix in the same change as the next bump.
+Two drift signals are visible in the current tree and are worth internalizing as *the* things this checklist catches. The committed `pubspec.lock` still records `zuraffa` and `zuraffa_minio` at `7.6.0` while the manifest declares `^7.6.1`, and its `sdks:` section records a Dart floor of `>=3.13.0 <4.0.0` against a manifest declaring `^3.11.0`. Both are stale-resolution symptoms of exactly the kind the dependency-bump rule warns about, and both are resolved by step 3 — re-resolve with `dart pub get` against the committed lock (this repo commits `pubspec.lock` as the artifact that ships, so never delete it), compare what the resolver picked against the lock, and align the declared caret constraints to the resolved versions. Separately, `README.md` still describes a local-sibling `dependency_overrides` entry as a development requirement, which contradicts both the manifest and the release notes; under the mono-version contract the install guide and the manifest must agree, so that paragraph is documentation debt to fix in the same change as the next bump.
 
 Sources: [pubspec.lock](pubspec.lock#L604-L621), [pubspec.yaml](pubspec.yaml#L8-L15), [README.md](README.md#L57-L74), [PUBLISH.md](PUBLISH.md#L5-L10)
 
@@ -124,7 +124,7 @@ Sources: [pubspec.lock](pubspec.lock#L604-L621), [pubspec.yaml](pubspec.yaml#L8-
 | Symptom | Root cause | Action |
 |---|---|---|
 | `dart pub get` fails version solving | Core constraint below the fleet version | Move `zuraffa` to `^<version>` (fleet mono-versioning) |
-| Published version resolves differently elsewhere | Lockfile not re-resolved before publish | `rm -f pubspec.lock && dart pub get`, realign carets |
+| Published version resolves differently elsewhere | Lockfile not re-resolved before publish | `dart pub get` against the committed lock (never delete it), realign carets |
 | README shows an old install version | Bump skipped the doc coupling | Update install guide in the same change |
 | Dependabot opens a PR on `zuraffa` | Ignore rule missing or edited | Restore both entries in `dependabot.yml` |
 | Publish blocked on outdated transitive | Held upgrade, not a repo constraint | File the chore issue; continue the publish |
