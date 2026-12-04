@@ -1,3 +1,14 @@
+## 8.0.0-dev.2 - 2026-12-04
+
+Fleet mono-version alignment to `8.0.0-dev.2`; first published v8 release of
+`zuraffa_storage`, carrying the v8 persistence boundary (issue #2, STO-V8-000)
+documented under `8.0.0-dev.1` below (`8.0.0-dev.1` was cut in-repo but never
+published to pub.dev).
+
+- `zuraffa` constraint stays at `^8.0.0-dev.1` — the latest published core
+  version, which already permits `8.0.0-dev.2` transitively. It moves to
+  `^8.0.0-dev.2` in the same change that publishes core `8.0.0-dev.2`.
+
 ## 8.0.0-dev.1 - 2026-11-30
 
 v8 persistence boundary (issue #2, STO-V8-000): `ZfaPersistenceAdapter`
