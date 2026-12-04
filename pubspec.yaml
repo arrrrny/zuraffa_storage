@@ -13,6 +13,8 @@ dependencies:
   zuraffa_minio: ^7.6.1
   logging: ^1.3.0
   zuraffa: ^8.0.0-dev.1
+  # generated @ZorphyEntity document parts import this at runtime
+  zorphy_annotation: ^3.0.0-dev.10
 
 dev_dependencies:
   test: ^1.25.0
