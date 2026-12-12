@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'listing_document.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
@@ -20,8 +21,16 @@ final class Listing implements ZorphyEntityBase<String> {
 
   static const ListingLenses lenses = ListingLenses();
 
-  static const ZorphyEntityDescriptor<Listing> descriptor =
+  static const ZorphySingleKeyDescriptor<Listing> descriptor =
       _ListingDescriptor._();
+
+  static const String idPointer = '/id';
+
+  static const String sellerIdPointer = '/sellerId';
+
+  static const String titlePointer = '/title';
+
+  static const String updatedAtPointer = '/updatedAt';
 
   ListingCopyWith get copyWith => _ListingCopyWith(this);
 
@@ -40,7 +49,7 @@ final class Listing implements ZorphyEntityBase<String> {
 
   @override
   String toString() =>
-      'Listing(id: $id, sellerId: $sellerId, title: $title, updatedAt: $updatedAt)';
+      'Listing(id: ${id}, sellerId: ${sellerId}, title: ${title}, updatedAt: ${updatedAt})';
 
   String get principalKey => id;
 
@@ -51,6 +60,30 @@ final class Listing implements ZorphyEntityBase<String> {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<Listing>(
         targetType: 'Listing',
@@ -65,7 +98,7 @@ final class Listing implements ZorphyEntityBase<String> {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{'id', 'sellerId', 'title', 'updatedAt'}.contains(key)) {
           violations.add(
             FieldViolation(
@@ -78,20 +111,24 @@ final class Listing implements ZorphyEntityBase<String> {
         }
       }
     }
-    final Object? raw_id = raw['id'];
-    final String? _id = _boundaryAs<String>(raw_id, '/id', violations);
-    final Object? raw_sellerId = raw['sellerId'];
+    final Object? raw_id = rawMap['id'];
+    final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
+    final Object? raw_sellerId = rawMap['sellerId'];
     final String? _sellerId = _boundaryAs<String>(
       raw_sellerId,
-      '/sellerId',
+      sellerIdPointer,
       violations,
     );
-    final Object? raw_title = raw['title'];
-    final String? _title = _boundaryAs<String>(raw_title, '/title', violations);
-    final Object? raw_updatedAt = raw['updatedAt'];
+    final Object? raw_title = rawMap['title'];
+    final String? _title = _boundaryAs<String>(
+      raw_title,
+      titlePointer,
+      violations,
+    );
+    final Object? raw_updatedAt = rawMap['updatedAt'];
     final int? _updatedAt = _boundaryAs<int>(
       raw_updatedAt,
-      '/updatedAt',
+      updatedAtPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -113,7 +150,7 @@ final class Listing implements ZorphyEntityBase<String> {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding Listing',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding Listing',
       );
     }
     final map = <String, Object?>{};
@@ -140,23 +177,23 @@ final class Listing implements ZorphyEntityBase<String> {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<Listing, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/id' => ZorphyLens<Listing, Object?>(
-        path: '/id',
+      idPointer => ZorphyLens<Listing, Object?>(
+        path: idPointer,
         get: (root) => root.id,
         set: (root, value) => root.copyWith(id: value as String),
       ),
-      '/sellerId' => ZorphyLens<Listing, Object?>(
-        path: '/sellerId',
+      sellerIdPointer => ZorphyLens<Listing, Object?>(
+        path: sellerIdPointer,
         get: (root) => root.sellerId,
         set: (root, value) => root.copyWith(sellerId: value as String),
       ),
-      '/title' => ZorphyLens<Listing, Object?>(
-        path: '/title',
+      titlePointer => ZorphyLens<Listing, Object?>(
+        path: titlePointer,
         get: (root) => root.title,
         set: (root, value) => root.copyWith(title: value as String),
       ),
-      '/updatedAt' => ZorphyLens<Listing, Object?>(
-        path: '/updatedAt',
+      updatedAtPointer => ZorphyLens<Listing, Object?>(
+        path: updatedAtPointer,
         get: (root) => root.updatedAt,
         set: (root, value) => root.copyWith(updatedAt: value as int),
       ),
@@ -260,6 +297,38 @@ final class ListingPatch implements ZorphyPatch<Listing> {
   }
 
   @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(
+        pointer.isEmpty ? Listing.idPointer : '${Listing.idPointer}$pointer',
+      );
+    }
+    for (final pointer in this.sellerId.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? Listing.sellerIdPointer
+            : '${Listing.sellerIdPointer}$pointer',
+      );
+    }
+    for (final pointer in this.title.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? Listing.titlePointer
+            : '${Listing.titlePointer}$pointer',
+      );
+    }
+    for (final pointer in this.updatedAt.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? Listing.updatedAtPointer
+            : '${Listing.updatedAtPointer}$pointer',
+      );
+    }
+    return paths;
+  }
+
+  @override
   Listing apply(covariant Listing target) {
     if (isEmpty) return target;
     return target.copyWith(
@@ -332,14 +401,24 @@ final class ListingPatch implements ZorphyPatch<Listing> {
 
   static ListingPatch diff(Listing previous, Listing next) {
     if (identical(previous, next)) return ListingPatch();
-    var changes = ListingPatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.sellerId != next.sellerId)
-      changes = changes.withSellerId(next.sellerId);
-    if (previous.title != next.title) changes = changes.withTitle(next.title);
-    if (previous.updatedAt != next.updatedAt)
-      changes = changes.withUpdatedAt(next.updatedAt);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_sellerId = previous.sellerId != next.sellerId
+        ? PatchValue<String>.set(next.sellerId)
+        : const PatchValue<String>.unchanged();
+    final patch_title = previous.title != next.title
+        ? PatchValue<String>.set(next.title)
+        : const PatchValue<String>.unchanged();
+    final patch_updatedAt = previous.updatedAt != next.updatedAt
+        ? PatchValue<int>.set(next.updatedAt)
+        : const PatchValue<int>.unchanged();
+    return ListingPatch(
+      id: patch_id,
+      sellerId: patch_sellerId,
+      title: patch_title,
+      updatedAt: patch_updatedAt,
+    );
   }
 
   static ZorphyBoundaryResult<ListingPatch> fromWire(Map<String, Object?> raw) {
@@ -436,13 +515,21 @@ final class ListingPatch implements ZorphyPatch<Listing> {
 class ListingMockData {
   ListingMockData._();
 
-  static Listing single({int seed = 0}) {
+  static Listing single({int seed = 0, int depth = 0}) {
     return Listing.fromTrusted(
       id: 'id-${seed}',
       sellerId: 'sellerid-${seed}',
       title: 'title-${seed}',
       updatedAt: seed % 97 + 334,
     );
+  }
+
+  static Listing? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<Listing> list({int count = 10}) {
@@ -507,15 +594,18 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
 final class ListingLenses {
   const ListingLenses();
 
-  ZorphyLens<Listing, String> get id =>
-      const ZorphyLens<Listing, String>(path: '/id', get: _getId, set: _setId);
+  ZorphyLens<Listing, String> get id => const ZorphyLens<Listing, String>(
+    path: Listing.idPointer,
+    get: _getId,
+    set: _setId,
+  );
 
   static String _getId(Listing root) => root.id;
 
   static Listing _setId(Listing root, String value) => root.copyWith(id: value);
 
   ZorphyLens<Listing, String> get sellerId => const ZorphyLens<Listing, String>(
-    path: '/sellerId',
+    path: Listing.sellerIdPointer,
     get: _getSellerId,
     set: _setSellerId,
   );
@@ -526,7 +616,7 @@ final class ListingLenses {
       root.copyWith(sellerId: value);
 
   ZorphyLens<Listing, String> get title => const ZorphyLens<Listing, String>(
-    path: '/title',
+    path: Listing.titlePointer,
     get: _getTitle,
     set: _setTitle,
   );
@@ -537,7 +627,7 @@ final class ListingLenses {
       root.copyWith(title: value);
 
   ZorphyLens<Listing, int> get updatedAt => const ZorphyLens<Listing, int>(
-    path: '/updatedAt',
+    path: Listing.updatedAtPointer,
     get: _getUpdatedAt,
     set: _setUpdatedAt,
   );
@@ -559,7 +649,7 @@ abstract final class ListingFields {
   static const ZorphyField<Listing, String> id = ZorphyField<Listing, String>(
     name: 'id',
     jsonKey: 'id',
-    pointer: '/id',
+    pointer: Listing.idPointer,
     get: _getId,
     set: _setId,
   );
@@ -568,7 +658,7 @@ abstract final class ListingFields {
       ZorphyField<Listing, String>(
         name: 'sellerId',
         jsonKey: 'sellerId',
-        pointer: '/sellerId',
+        pointer: Listing.sellerIdPointer,
         get: _getSellerId,
         set: _setSellerId,
       );
@@ -577,7 +667,7 @@ abstract final class ListingFields {
       ZorphyField<Listing, String>(
         name: 'title',
         jsonKey: 'title',
-        pointer: '/title',
+        pointer: Listing.titlePointer,
         get: _getTitle,
         set: _setTitle,
       );
@@ -585,7 +675,7 @@ abstract final class ListingFields {
   static const ZorphyField<Listing, int> updatedAt = ZorphyField<Listing, int>(
     name: 'updatedAt',
     jsonKey: 'updatedAt',
-    pointer: '/updatedAt',
+    pointer: Listing.updatedAtPointer,
     get: _getUpdatedAt,
     set: _setUpdatedAt,
   );
@@ -618,19 +708,87 @@ abstract final class ListingFields {
 }
 
 /// The reflection-free descriptor for [Listing] (issue #251).
-final class _ListingDescriptor implements ZorphyEntityDescriptor<Listing> {
+final class _ListingDescriptor implements ZorphySingleKeyDescriptor<Listing> {
   const _ListingDescriptor._();
 
   String get typeName {
     return 'Listing';
   }
 
+  int get schemaVersion {
+    return 1;
+  }
+
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire {
+    return null;
+  }
+
+  List<Field<Listing, Object?>> get principalKeyFields {
+    return [
+      Field<Listing, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+    ];
+  }
+
   Field<Listing, Object?> get principalKeyField {
-    return Field<Listing, Object?>(
-      'id',
-      (entity) => entity.id,
-      (entity, value) => entity.copyWith(id: value as String),
+    return principalKeyFields.single;
+  }
+
+  Map<String, Object?> encodeKey(Listing entity) {
+    return <String, Object?>{'id': entity.id};
+  }
+
+  ZorphyBoundaryResult<void> validateKey(Listing entity) {
+    final violations = <FieldViolation>[];
+    if (violations.isEmpty) return const BoundaryOk<void>(null);
+    return BoundaryErr<void>(
+      targetType: 'Listing',
+      violations: List<FieldViolation>.unmodifiable(violations),
     );
+  }
+
+  String keyDigest(Listing entity) {
+    return _keySegment('id', entity.id);
+  }
+
+  static String _keySegment(String field, Object? value) {
+    final text = value == null ? '' : value.toString();
+    final tag = value == null ? '~' : '=';
+    return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  Object? keyComponent(Listing entity, String field) {
+    switch (field) {
+      case 'id':
+        return entity.id;
+    }
+    return null;
+  }
+
+  ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> key) {
+    final violations = <FieldViolation>[];
+    final c0 = key['id'];
+    if (c0 is! String) {
+      violations.add(
+        FieldViolation(
+          path: Listing.idPointer,
+          expected: 'String',
+          actual: c0 == null ? 'null' : c0.runtimeType.toString(),
+          code: c0 == null ? 'missing_principal_key' : 'invalid_principal_key',
+        ),
+      );
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr(
+        targetType: 'Listing',
+        violations: List<FieldViolation>.unmodifiable(violations),
+      );
+    }
+    return BoundaryOk(c0 as String);
   }
 
   List<Field<Listing, Object?>> get fields {
@@ -658,6 +816,10 @@ final class _ListingDescriptor implements ZorphyEntityDescriptor<Listing> {
     ];
   }
 
+  List<ZorphyIndex<Listing>> get indexes {
+    return const <ZorphyIndex<Listing>>[];
+  }
+
   ZorphyPatch<Listing> diff(Listing previous, Listing next) {
     return ListingPatch.diff(previous, next);
   }
@@ -670,8 +832,11 @@ final class _ListingDescriptor implements ZorphyEntityDescriptor<Listing> {
     return entity.toWire();
   }
 
-  ZorphyBoundaryResult<Listing> fromWire(Map<String, Object?> raw) {
-    return Listing.fromWire(raw);
+  ZorphyBoundaryResult<Listing> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return Listing.fromWire(raw, mode: mode);
   }
 
   Object principalKeyOf(Listing entity) {

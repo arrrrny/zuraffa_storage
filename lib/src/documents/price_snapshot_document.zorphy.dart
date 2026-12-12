@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'price_snapshot_document.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
@@ -20,8 +21,16 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
 
   static const PriceSnapshotLenses lenses = PriceSnapshotLenses();
 
-  static const ZorphyEntityDescriptor<PriceSnapshot> descriptor =
+  static const ZorphySingleKeyDescriptor<PriceSnapshot> descriptor =
       _PriceSnapshotDescriptor._();
+
+  static const String idPointer = '/id';
+
+  static const String sellerIdPointer = '/sellerId';
+
+  static const String priceCentsPointer = '/priceCents';
+
+  static const String capturedAtPointer = '/capturedAt';
 
   PriceSnapshotCopyWith get copyWith => _PriceSnapshotCopyWith(this);
 
@@ -40,7 +49,7 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
 
   @override
   String toString() =>
-      'PriceSnapshot(id: $id, sellerId: $sellerId, priceCents: $priceCents, capturedAt: $capturedAt)';
+      'PriceSnapshot(id: ${id}, sellerId: ${sellerId}, priceCents: ${priceCents}, capturedAt: ${capturedAt})';
 
   String get principalKey => id;
 
@@ -51,6 +60,30 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<PriceSnapshot>(
         targetType: 'PriceSnapshot',
@@ -65,7 +98,7 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'id',
           'sellerId',
@@ -83,24 +116,24 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
         }
       }
     }
-    final Object? raw_id = raw['id'];
-    final String? _id = _boundaryAs<String>(raw_id, '/id', violations);
-    final Object? raw_sellerId = raw['sellerId'];
+    final Object? raw_id = rawMap['id'];
+    final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
+    final Object? raw_sellerId = rawMap['sellerId'];
     final String? _sellerId = _boundaryAs<String>(
       raw_sellerId,
-      '/sellerId',
+      sellerIdPointer,
       violations,
     );
-    final Object? raw_priceCents = raw['priceCents'];
+    final Object? raw_priceCents = rawMap['priceCents'];
     final int? _priceCents = _boundaryAs<int>(
       raw_priceCents,
-      '/priceCents',
+      priceCentsPointer,
       violations,
     );
-    final Object? raw_capturedAt = raw['capturedAt'];
+    final Object? raw_capturedAt = rawMap['capturedAt'];
     final int? _capturedAt = _boundaryAs<int>(
       raw_capturedAt,
-      '/capturedAt',
+      capturedAtPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -122,7 +155,7 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding PriceSnapshot',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding PriceSnapshot',
       );
     }
     final map = <String, Object?>{};
@@ -151,23 +184,23 @@ final class PriceSnapshot implements ZorphyEntityBase<String> {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<PriceSnapshot, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/id' => ZorphyLens<PriceSnapshot, Object?>(
-        path: '/id',
+      idPointer => ZorphyLens<PriceSnapshot, Object?>(
+        path: idPointer,
         get: (root) => root.id,
         set: (root, value) => root.copyWith(id: value as String),
       ),
-      '/sellerId' => ZorphyLens<PriceSnapshot, Object?>(
-        path: '/sellerId',
+      sellerIdPointer => ZorphyLens<PriceSnapshot, Object?>(
+        path: sellerIdPointer,
         get: (root) => root.sellerId,
         set: (root, value) => root.copyWith(sellerId: value as String),
       ),
-      '/priceCents' => ZorphyLens<PriceSnapshot, Object?>(
-        path: '/priceCents',
+      priceCentsPointer => ZorphyLens<PriceSnapshot, Object?>(
+        path: priceCentsPointer,
         get: (root) => root.priceCents,
         set: (root, value) => root.copyWith(priceCents: value as int),
       ),
-      '/capturedAt' => ZorphyLens<PriceSnapshot, Object?>(
-        path: '/capturedAt',
+      capturedAtPointer => ZorphyLens<PriceSnapshot, Object?>(
+        path: capturedAtPointer,
         get: (root) => root.capturedAt,
         set: (root, value) => root.copyWith(capturedAt: value as int),
       ),
@@ -276,6 +309,40 @@ final class PriceSnapshotPatch implements ZorphyPatch<PriceSnapshot> {
   }
 
   @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? PriceSnapshot.idPointer
+            : '${PriceSnapshot.idPointer}$pointer',
+      );
+    }
+    for (final pointer in this.sellerId.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? PriceSnapshot.sellerIdPointer
+            : '${PriceSnapshot.sellerIdPointer}$pointer',
+      );
+    }
+    for (final pointer in this.priceCents.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? PriceSnapshot.priceCentsPointer
+            : '${PriceSnapshot.priceCentsPointer}$pointer',
+      );
+    }
+    for (final pointer in this.capturedAt.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? PriceSnapshot.capturedAtPointer
+            : '${PriceSnapshot.capturedAtPointer}$pointer',
+      );
+    }
+    return paths;
+  }
+
+  @override
   PriceSnapshot apply(covariant PriceSnapshot target) {
     if (isEmpty) return target;
     return target.copyWith(
@@ -354,15 +421,24 @@ final class PriceSnapshotPatch implements ZorphyPatch<PriceSnapshot> {
 
   static PriceSnapshotPatch diff(PriceSnapshot previous, PriceSnapshot next) {
     if (identical(previous, next)) return PriceSnapshotPatch();
-    var changes = PriceSnapshotPatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.sellerId != next.sellerId)
-      changes = changes.withSellerId(next.sellerId);
-    if (previous.priceCents != next.priceCents)
-      changes = changes.withPriceCents(next.priceCents);
-    if (previous.capturedAt != next.capturedAt)
-      changes = changes.withCapturedAt(next.capturedAt);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_sellerId = previous.sellerId != next.sellerId
+        ? PatchValue<String>.set(next.sellerId)
+        : const PatchValue<String>.unchanged();
+    final patch_priceCents = previous.priceCents != next.priceCents
+        ? PatchValue<int>.set(next.priceCents)
+        : const PatchValue<int>.unchanged();
+    final patch_capturedAt = previous.capturedAt != next.capturedAt
+        ? PatchValue<int>.set(next.capturedAt)
+        : const PatchValue<int>.unchanged();
+    return PriceSnapshotPatch(
+      id: patch_id,
+      sellerId: patch_sellerId,
+      priceCents: patch_priceCents,
+      capturedAt: patch_capturedAt,
+    );
   }
 
   static ZorphyBoundaryResult<PriceSnapshotPatch> fromWire(
@@ -461,13 +537,21 @@ final class PriceSnapshotPatch implements ZorphyPatch<PriceSnapshot> {
 class PriceSnapshotMockData {
   PriceSnapshotMockData._();
 
-  static PriceSnapshot single({int seed = 0}) {
+  static PriceSnapshot single({int seed = 0, int depth = 0}) {
     return PriceSnapshot.fromTrusted(
       id: 'id-${seed}',
       sellerId: 'sellerid-${seed}',
       priceCents: seed % 97 + 970,
       capturedAt: seed % 97 + 817,
     );
+  }
+
+  static PriceSnapshot? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<PriceSnapshot> list({int count = 10}) {
@@ -534,7 +618,7 @@ final class PriceSnapshotLenses {
 
   ZorphyLens<PriceSnapshot, String> get id =>
       const ZorphyLens<PriceSnapshot, String>(
-        path: '/id',
+        path: PriceSnapshot.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -546,7 +630,7 @@ final class PriceSnapshotLenses {
 
   ZorphyLens<PriceSnapshot, String> get sellerId =>
       const ZorphyLens<PriceSnapshot, String>(
-        path: '/sellerId',
+        path: PriceSnapshot.sellerIdPointer,
         get: _getSellerId,
         set: _setSellerId,
       );
@@ -558,7 +642,7 @@ final class PriceSnapshotLenses {
 
   ZorphyLens<PriceSnapshot, int> get priceCents =>
       const ZorphyLens<PriceSnapshot, int>(
-        path: '/priceCents',
+        path: PriceSnapshot.priceCentsPointer,
         get: _getPriceCents,
         set: _setPriceCents,
       );
@@ -570,7 +654,7 @@ final class PriceSnapshotLenses {
 
   ZorphyLens<PriceSnapshot, int> get capturedAt =>
       const ZorphyLens<PriceSnapshot, int>(
-        path: '/capturedAt',
+        path: PriceSnapshot.capturedAtPointer,
         get: _getCapturedAt,
         set: _setCapturedAt,
       );
@@ -593,7 +677,7 @@ abstract final class PriceSnapshotFields {
       ZorphyField<PriceSnapshot, String>(
         name: 'id',
         jsonKey: 'id',
-        pointer: '/id',
+        pointer: PriceSnapshot.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -602,7 +686,7 @@ abstract final class PriceSnapshotFields {
       ZorphyField<PriceSnapshot, String>(
         name: 'sellerId',
         jsonKey: 'sellerId',
-        pointer: '/sellerId',
+        pointer: PriceSnapshot.sellerIdPointer,
         get: _getSellerId,
         set: _setSellerId,
       );
@@ -611,7 +695,7 @@ abstract final class PriceSnapshotFields {
       ZorphyField<PriceSnapshot, int>(
         name: 'priceCents',
         jsonKey: 'priceCents',
-        pointer: '/priceCents',
+        pointer: PriceSnapshot.priceCentsPointer,
         get: _getPriceCents,
         set: _setPriceCents,
       );
@@ -620,7 +704,7 @@ abstract final class PriceSnapshotFields {
       ZorphyField<PriceSnapshot, int>(
         name: 'capturedAt',
         jsonKey: 'capturedAt',
-        pointer: '/capturedAt',
+        pointer: PriceSnapshot.capturedAtPointer,
         get: _getCapturedAt,
         set: _setCapturedAt,
       );
@@ -656,19 +740,87 @@ abstract final class PriceSnapshotFields {
 
 /// The reflection-free descriptor for [PriceSnapshot] (issue #251).
 final class _PriceSnapshotDescriptor
-    implements ZorphyEntityDescriptor<PriceSnapshot> {
+    implements ZorphySingleKeyDescriptor<PriceSnapshot> {
   const _PriceSnapshotDescriptor._();
 
   String get typeName {
     return 'PriceSnapshot';
   }
 
+  int get schemaVersion {
+    return 1;
+  }
+
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire {
+    return null;
+  }
+
+  List<Field<PriceSnapshot, Object?>> get principalKeyFields {
+    return [
+      Field<PriceSnapshot, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+    ];
+  }
+
   Field<PriceSnapshot, Object?> get principalKeyField {
-    return Field<PriceSnapshot, Object?>(
-      'id',
-      (entity) => entity.id,
-      (entity, value) => entity.copyWith(id: value as String),
+    return principalKeyFields.single;
+  }
+
+  Map<String, Object?> encodeKey(PriceSnapshot entity) {
+    return <String, Object?>{'id': entity.id};
+  }
+
+  ZorphyBoundaryResult<void> validateKey(PriceSnapshot entity) {
+    final violations = <FieldViolation>[];
+    if (violations.isEmpty) return const BoundaryOk<void>(null);
+    return BoundaryErr<void>(
+      targetType: 'PriceSnapshot',
+      violations: List<FieldViolation>.unmodifiable(violations),
     );
+  }
+
+  String keyDigest(PriceSnapshot entity) {
+    return _keySegment('id', entity.id);
+  }
+
+  static String _keySegment(String field, Object? value) {
+    final text = value == null ? '' : value.toString();
+    final tag = value == null ? '~' : '=';
+    return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  Object? keyComponent(PriceSnapshot entity, String field) {
+    switch (field) {
+      case 'id':
+        return entity.id;
+    }
+    return null;
+  }
+
+  ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> key) {
+    final violations = <FieldViolation>[];
+    final c0 = key['id'];
+    if (c0 is! String) {
+      violations.add(
+        FieldViolation(
+          path: PriceSnapshot.idPointer,
+          expected: 'String',
+          actual: c0 == null ? 'null' : c0.runtimeType.toString(),
+          code: c0 == null ? 'missing_principal_key' : 'invalid_principal_key',
+        ),
+      );
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr(
+        targetType: 'PriceSnapshot',
+        violations: List<FieldViolation>.unmodifiable(violations),
+      );
+    }
+    return BoundaryOk(c0 as String);
   }
 
   List<Field<PriceSnapshot, Object?>> get fields {
@@ -696,6 +848,10 @@ final class _PriceSnapshotDescriptor
     ];
   }
 
+  List<ZorphyIndex<PriceSnapshot>> get indexes {
+    return const <ZorphyIndex<PriceSnapshot>>[];
+  }
+
   ZorphyPatch<PriceSnapshot> diff(PriceSnapshot previous, PriceSnapshot next) {
     return PriceSnapshotPatch.diff(previous, next);
   }
@@ -711,8 +867,11 @@ final class _PriceSnapshotDescriptor
     return entity.toWire();
   }
 
-  ZorphyBoundaryResult<PriceSnapshot> fromWire(Map<String, Object?> raw) {
-    return PriceSnapshot.fromWire(raw);
+  ZorphyBoundaryResult<PriceSnapshot> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return PriceSnapshot.fromWire(raw, mode: mode);
   }
 
   Object principalKeyOf(PriceSnapshot entity) {
