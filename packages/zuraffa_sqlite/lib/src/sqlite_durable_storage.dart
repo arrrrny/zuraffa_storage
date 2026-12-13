@@ -71,22 +71,7 @@ final class SqliteDurableStorage
       await file.create(recursive: true);
     }
     final lockFile = File('${file.path}.lock');
-    if (await lockFile.exists()) {
-      final holder = (await lockFile.readAsString()).trim();
-      final alive = holder.isNotEmpty && _pidAlive(int.tryParse(holder) ?? -1);
-      if (alive) {
-        throw AppFailure.storage(
-          message:
-              'SqliteDurableStorage.open refused: the single-owner lock is already held for '
-              '$file --> fix: close the current handle before '
-              'opening another, or remove a stale <file>.lock left by a '
-              'crashed process.',
-          code: 'storage.lock_held',
-        );
-      }
-      await lockFile.delete();
-    }
-    final lockHandle = await lockFile.open(mode: FileMode.writeOnlyAppend);
+    final lockHandle = await _acquireLock(lockFile, file);
     await lockHandle.writeString('$pid');
     await lockHandle.flush();
     Database? db;
@@ -144,8 +129,18 @@ final class SqliteDurableStorage
     }
   }
 
+  /// Refuses a mutation once [close] ran, so an attached storage (whose
+  /// database is still open) fails exactly like an owned one instead of
+  /// happily mutating in-memory maps the closed handle can no longer persist.
+  void _ensureOpen() {
+    if (_closed) {
+      throw StateError('SqliteDurableStorage is closed');
+    }
+  }
+
   @override
   Future<void> upsertTask(ZfaTaskRecord record) async {
+    _ensureOpen();
     _tasks[record.taskId] = record;
     _noteTerminal(record);
     await _append('task', 'upsert', record.taskId, record.toWire());
@@ -162,6 +157,7 @@ final class SqliteDurableStorage
     ZfaTaskStatus status, {
     required String ownerId,
   }) async {
+    _ensureOpen();
     final existing = _tasks[taskId];
     if (existing == null || existing.ownerId != ownerId) return false;
     final updated = existing.copyWith(status: status);
@@ -177,6 +173,7 @@ final class SqliteDurableStorage
     required String ownerId,
     required int newLeaseExpiresAtMillis,
   }) async {
+    _ensureOpen();
     final existing = _tasks[taskId];
     if (existing == null ||
         _isTerminal(existing.status) ||
@@ -230,6 +227,7 @@ final class SqliteDurableStorage
     required Map<String, Object?> lastFailure,
     required int updatedAtMillis,
   }) async {
+    _ensureOpen();
     final existing = _tasks[taskId];
     if (existing == null || existing.ownerId != ownerId) return false;
     final parked = nextAttemptAtMillis != null;
@@ -251,6 +249,7 @@ final class SqliteDurableStorage
     ZfaTaskCheckpoint checkpoint, {
     required String ownerId,
   }) async {
+    _ensureOpen();
     final task = _tasks[checkpoint.taskId];
     if (task == null || task.ownerId != ownerId) return false;
     final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
@@ -261,6 +260,7 @@ final class SqliteDurableStorage
 
   @override
   Future<void> compactCompletedBefore(int maxRetainedCompleted) async {
+    _ensureOpen();
     final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
     if (_terminalOrder.length <= keepCount) return;
     final evictCount = _terminalOrder.length - keepCount;
@@ -275,6 +275,7 @@ final class SqliteDurableStorage
 
   @override
   Future<bool> tryAcquire(Object record, {required int nowMillis}) async {
+    _ensureOpen();
     if (record is ZfaTaskRecord) {
       final existing = _tasks[record.taskId];
       if (existing == null) {
@@ -328,6 +329,7 @@ final class SqliteDurableStorage
     required String ownerId,
     required int newLeaseExpiresAtMillis,
   }) async {
+    _ensureOpen();
     final existing = _idempotency[requestId];
     if (existing == null ||
         existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -344,12 +346,14 @@ final class SqliteDurableStorage
 
   @override
   Future<void> commit(ZfaIdempotencyRecord record) async {
+    _ensureOpen();
     _idempotency[record.requestId] = record;
     await _append('idem', 'upsert', record.requestId, record.toWire());
   }
 
   @override
   Future<void> release(String requestId, {required String ownerId}) async {
+    _ensureOpen();
     final existing = _idempotency[requestId];
     if (existing == null ||
         existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -362,6 +366,7 @@ final class SqliteDurableStorage
 
   @override
   Future<int> compactExpired({required int beforeMillis}) async {
+    _ensureOpen();
     final doomed = <String>[];
     for (final entry in _idempotency.entries) {
       final record = entry.value;
@@ -380,6 +385,7 @@ final class SqliteDurableStorage
 
   @override
   Future<void> append(ZfaWalRecord record) async {
+    _ensureOpen();
     if (record.sequence > _walMaxSequence) {
       _walMaxSequence = record.sequence;
     }
@@ -387,11 +393,18 @@ final class SqliteDurableStorage
     await _append('wal', 'upsert', record.recordId, record.toWire());
   }
 
+  /// Marks [recordId] committed, keeping every other field of the record.
+  ///
+  /// [commitMetadata] is accepted for the [ZfaJournalStorage] contract but is
+  /// NOT persisted: [ZfaWalRecord] has no field for it, so the committed
+  /// record is rebuilt from the stored one alone. Callers must not assume it
+  /// round-trips through [readAll].
   @override
   Future<void> markCommitted(
     String recordId, {
     Map<String, Object?>? commitMetadata,
   }) async {
+    _ensureOpen();
     final existing = _journal[recordId];
     if (existing == null) return;
     final committed = existing.copyWith(status: ZfaWalStatus.committed);
@@ -413,6 +426,7 @@ final class SqliteDurableStorage
 
   @override
   Future<void> compactThrough(int sequenceNumber) async {
+    _ensureOpen();
     final doomed = _journal.values
         .where((r) => r.sequence <= sequenceNumber)
         .map((r) => r.recordId)
@@ -435,6 +449,7 @@ final class SqliteDurableStorage
 
   @override
   Future<void> upsert(ZfaOutboxEntry entry) async {
+    _ensureOpen();
     final previous = _outbox[entry.entryId];
     if (previous != null) {
       _dropOutboxKey(previous);
@@ -484,6 +499,7 @@ final class SqliteDurableStorage
 
   @override
   Future<void> markDelivered(String entryId) async {
+    _ensureOpen();
     final entry = _outbox[entryId];
     if (entry == null || !_delivered.add(entryId)) return;
     _dropOutboxKey(entry);
@@ -497,6 +513,7 @@ final class SqliteDurableStorage
     required int nextRetryAtMillis,
     required String lastError,
   }) async {
+    _ensureOpen();
     for (final entryId in entryIds) {
       final entry = _outbox[entryId];
       if (entry == null || _delivered.contains(entryId)) continue;
@@ -512,6 +529,7 @@ final class SqliteDurableStorage
 
   @override
   Future<void> compactDelivered() async {
+    _ensureOpen();
     _outbox.removeWhere((id, _) => _delivered.contains(id));
     _delivered.clear();
     await _rewrite();
@@ -526,6 +544,7 @@ final class SqliteDurableStorage
   /// Commits [cursor] as the base the next pull advances from, ahead of the call returning.
   @override
   Future<void> saveCursor(String cursor) async {
+    _ensureOpen();
     _cursor = cursor;
     await _append('cursor', 'save', _cursorRecordId, <String, Object?>{
       'cursor': cursor,
@@ -535,6 +554,7 @@ final class SqliteDurableStorage
   /// Clears the stored cursor, so the next pull asks for the whole remote state.
   @override
   Future<void> clearCursor() async {
+    _ensureOpen();
     _cursor = null;
     await _append(
       'cursor',
@@ -902,12 +922,64 @@ final class SqliteDurableStorage
     return '$taskId|$phaseIndex';
   }
 
+  /// Takes the single-owner lock for [file], or throws when a live process
+  /// holds it.
+  ///
+  /// The lock file is created EXCLUSIVELY (`O_CREAT|O_EXCL`), so two processes
+  /// starting together cannot both become owners: whoever loses the create
+  /// sees the file, and only a lock whose holder is provably gone is removed
+  /// and retried.
+  static Future<RandomAccessFile> _acquireLock(File lockFile, File file) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await lockFile.create(exclusive: true);
+      } on PathExistsException {
+        final pid = int.tryParse(await _readLockHolder(lockFile));
+        if (pid != null && _pidAlive(pid)) {
+          throw _lockHeld(file);
+        }
+        await lockFile.delete();
+        continue;
+      }
+      return lockFile.open(mode: FileMode.writeOnly);
+    }
+    // Another process re-created the lock between the stale delete and the
+    // retry: the lock is held now.
+    throw _lockHeld(file);
+  }
+
+  static Future<String> _readLockHolder(File lockFile) async {
+    try {
+      return (await lockFile.readAsString()).trim();
+    } on FileSystemException {
+      // The lock was removed between the exclusive open and the read.
+      return '';
+    }
+  }
+
+  static AppFailure _lockHeld(File file) {
+    return AppFailure.storage(
+      message:
+          'SqliteDurableStorage.open refused: the single-owner lock is already held for '
+          '$file --> fix: close the current handle before '
+          'opening another, or remove a stale <file>.lock left by a '
+          'crashed process.',
+      code: 'storage.lock_held',
+    );
+  }
+
   static bool _pidAlive(int pid) {
+    // A non-positive pid is never a real process: `kill -0 -1` would signal
+    // EVERY process, so a corrupt or partially-written lock must not read as
+    // alive forever.
+    if (pid <= 0) return false;
     try {
       final probe = Process.runSync('kill', <String>['-0', '$pid']);
       return probe.exitCode == 0;
-    } on ProcessException {
-      return false;
+    } on Object {
+      // Where `Process` is unsupported, liveness cannot be disproved: assume
+      // the holder is alive rather than steal its lock.
+      return true;
     }
   }
 }

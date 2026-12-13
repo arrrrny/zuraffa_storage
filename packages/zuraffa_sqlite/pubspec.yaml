@@ -12,7 +12,6 @@ environment:
 resolution: workspace
 
 dependencies:
-  meta: ^1.19.0
   sqlite3: ^2.9.0
   zuraffa_core: ^8.0.0-dev.37
   # zuraffa_core's durable API is typed over Zorphy entities

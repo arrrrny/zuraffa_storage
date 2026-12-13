@@ -59,6 +59,19 @@ final class SqliteStoreRows {
     return database.updatedRows > 0;
   }
 
+  /// Runs [action] as one SQL transaction: every write it makes commits
+  /// together, or none of them does when it throws.
+  Future<void> transaction(Future<void> Function() action) async {
+    database.execute('BEGIN IMMEDIATE');
+    try {
+      await action();
+      database.execute('COMMIT');
+    } on Object {
+      database.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
   Map<String, Object?> _decodeWire(String encoded) {
     return Map<String, Object?>.from(
       jsonDecode(encoded) as Map<Object?, Object?>,

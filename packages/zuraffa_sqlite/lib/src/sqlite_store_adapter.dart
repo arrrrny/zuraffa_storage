@@ -59,12 +59,15 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
 
   @override
   Future<Result<T, AppFailure>> upsert(T entity) async {
+    final key = _descriptor.zfaPrincipalKeyOf(entity);
+    final previous = _store.read<T>(_descriptor, key);
     try {
-      _store.upsert<T>(_descriptor, entity);
+      // Persist first: a failed row write must leave the hot store untouched,
+      // or memory would hold an entity the disk never received.
       await _persist(entity);
-      _notify();
-      return Result<T, AppFailure>.ok(entity);
+      _store.upsert<T>(_descriptor, entity);
     } on Object catch (error, stackTrace) {
+      await _restoreRow(key, previous);
       return Result<T, AppFailure>.err(
         AppFailure.storage(
           message:
@@ -73,10 +76,13 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         ),
       );
     }
+    _notify();
+    return Result<T, AppFailure>.ok(entity);
   }
 
   @override
   Future<Result<T, AppFailure>> patch(Object key, ZorphyPatch<T> patch) async {
+    final previous = _store.read<T>(_descriptor, key);
     final T? next;
     try {
       next = _store.patch<T>(_descriptor, key, patch);
@@ -100,6 +106,11 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     try {
       await _persist(next);
     } on Object catch (error, stackTrace) {
+      // The store is already patched: put the previous entity back so memory
+      // and disk agree on the error path.
+      if (previous != null) {
+        _restoreStore(previous);
+      }
       return Result<T, AppFailure>.err(
         AppFailure.storage(
           message:
@@ -114,12 +125,19 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) async {
+    final previous = _store.read<T>(_descriptor, key);
     try {
-      final removed = _store.delete<T>(_descriptor, key);
+      // Erase first: a failed row delete must leave the hot store untouched.
       await _rows.erase(_descriptor.typeName, key);
+      final removed = _store.delete<T>(_descriptor, key);
       _notify();
       return Result<bool, AppFailure>.ok(removed);
     } on Object catch (error, stackTrace) {
+      // The row may already be gone when the store refused the removal: put
+      // the previous entity back so memory and disk agree on the error path.
+      if (previous != null) {
+        await _restoreRow(key, previous);
+      }
       return Result<bool, AppFailure>.err(
         AppFailure.storage(
           message:
@@ -152,8 +170,12 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         return Result<ZfaStoreMutation, AppFailure>.err(failure);
       case Ok(:final value):
         try {
-          await _flush(value);
+          // One transaction: a partial flush never reaches the disk.
+          await _rows.transaction(() => _flush(value));
         } on Object catch (error, stackTrace) {
+          // The rows rolled back; mirror that rollback in the hot store so
+          // memory and disk agree on the error path.
+          await _resync(value.entries.map((entry) => entry.typeName));
           return Result<ZfaStoreMutation, AppFailure>.err(
             AppFailure.storage(
               message:
@@ -278,6 +300,63 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         entry.key,
         _store.registry.require(entry.typeName).toWire(entity),
       );
+    }
+  }
+
+  /// Puts the row for [key] back to [previous] (or removes it when there was
+  /// none), so a store write that failed after its row landed leaves disk at
+  /// the state memory holds.
+  Future<void> _restoreRow(Object key, T? previous) async {
+    try {
+      if (previous == null) {
+        await _rows.erase(_descriptor.typeName, key);
+      } else {
+        await _rows.put(
+          _descriptor.typeName,
+          key,
+          _descriptor.toWire(previous),
+        );
+      }
+    } on Object {
+      // Best effort: the caller still sees the original failure.
+    }
+  }
+
+  /// Puts [entity] back in the hot store after a failed persist.
+  void _restoreStore(T entity) {
+    try {
+      _store.upsert<T>(_descriptor, entity);
+    } on Object {
+      // Best effort: the caller still sees the original failure.
+    }
+  }
+
+  /// Replaces the store's view of each of [typeNames] with what the rows
+  /// driver holds, after a failed flush left the in-memory batch applied.
+  Future<void> _resync(Iterable<String> typeNames) async {
+    try {
+      for (final typeName in typeNames.toSet()) {
+        final descriptor = _store.registry.require(typeName);
+        final rows = await _rows.rows(typeName);
+        for (final stale in _store.readAll<ZorphyEntityBase>(descriptor)) {
+          _store.delete<ZorphyEntityBase>(
+            descriptor,
+            descriptor.zfaPrincipalKeyOf(stale),
+          );
+        }
+        for (final raw in rows) {
+          final decoded = _store.decode<ZorphyEntityBase>(
+            descriptor,
+            raw,
+            mode: ZorphyWireMode.strict,
+          );
+          if (decoded case Ok(:final value)) {
+            _store.upsert<ZorphyEntityBase>(descriptor, value);
+          }
+        }
+      }
+    } on Object {
+      // Best effort: the caller still sees the flush failure.
     }
   }
 }
