@@ -17,7 +17,7 @@ void main() {
   });
 
   tearDown(() {
-    db.dispose();
+    db.close();
   });
 
   test('configure registers every store adapter on the builder', () async {

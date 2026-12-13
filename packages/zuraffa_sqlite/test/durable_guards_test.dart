@@ -26,7 +26,7 @@ void main() {
   group('SqliteDurableStorage after close', () {
     test('an attached storage refuses mutations once closed', () async {
       final db = sqlite3.openInMemory();
-      addTearDown(db.dispose);
+      addTearDown(db.close);
       final storage = await SqliteDurableStorage.attach(db);
       await storage.close();
 
@@ -101,7 +101,7 @@ void main() {
       );
     });
 
-    tearDown(() => db.dispose());
+    tearDown(() => db.close());
 
     Product product(String id, double price) =>
         Product.fromTrusted(id: id, name: 'product-$id', price: price);
