@@ -17,7 +17,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
 import 'package:zuraffa_storage/zuraffa_storage.dart';
 
 /// A controllable clock for TTL / retention assertions.
@@ -28,69 +27,93 @@ class _Clock {
   void advance(Duration d) => _now = _now.add(d);
 }
 
+DurableDocumentAdapter<Listing> _listingAdapter({
+  required ZfaFreshnessAdapter backend,
+  required ZfaPersistencePolicy policy,
+}) => DurableDocumentAdapter<Listing>(
+  descriptor: Listing.descriptor,
+  backend: backend,
+  policy: policy,
+);
+
+DurableDocumentAdapter<PriceSnapshot> _priceAdapter({
+  required ZfaFreshnessAdapter backend,
+  required ZfaPersistencePolicy policy,
+}) => DurableDocumentAdapter<PriceSnapshot>(
+  descriptor: PriceSnapshot.descriptor,
+  backend: backend,
+  policy: policy,
+);
+
 void main() {
   group('seller-scoped identity survives restart', () {
     test(
-      'Listing + PriceSnapshot round-trip through a local-file adapter',
+      'Listing + PriceSnapshot round-trip through a local-file backend',
       () async {
         final dir = await Directory.systemTemp.createTemp('zfa_store_2_');
         final policy = ZfaPersistencePolicy(clock: _Clock().now);
-        final adapter = LocalFileZfaPersistenceAdapter(
-          directory: dir.path,
+        final listing = _listingAdapter(
+          backend: LocalFileZfaPersistenceAdapter(
+            directory: dir.path,
+            policy: policy,
+          ),
           policy: policy,
         );
-        final registry = ZfaTypeRegistry()
-          ..register<Listing>(Listing.descriptor)
-          ..register<PriceSnapshot>(PriceSnapshot.descriptor);
-
-        final store = ZfaStore(registry: registry);
-        store.upsert<Listing>(
-          Listing.fromTrusted(
-            id: sellerKey('seller-a', '42'),
-            sellerId: 'seller-a',
-            title: 'Widget',
-            updatedAt: 1000,
+        final price = _priceAdapter(
+          backend: LocalFileZfaPersistenceAdapter(
+            directory: dir.path,
+            policy: policy,
           ),
+          policy: policy,
         );
-        store.upsert<PriceSnapshot>(
-          PriceSnapshot.fromTrusted(
-            id: sellerKey('seller-a', '42'),
-            sellerId: 'seller-a',
-            priceCents: 1999,
-            capturedAt: 1000,
+
+        final key = sellerKey('seller-a', '42');
+        expect(
+          (await listing.upsert(
+            Listing.fromTrusted(
+              id: key,
+              sellerId: 'seller-a',
+              title: 'Widget',
+              updatedAt: 1000,
+            ),
+          )).isOk,
+          isTrue,
+        );
+        expect(
+          (await price.upsert(
+            PriceSnapshot.fromTrusted(
+              id: key,
+              sellerId: 'seller-a',
+              priceCents: 1999,
+              capturedAt: 1000,
+            ),
+          )).isOk,
+          isTrue,
+        );
+
+        // "Restart": brand-new adapters hydrated from the same directory.
+        final restartedListing = _listingAdapter(
+          backend: LocalFileZfaPersistenceAdapter(
+            directory: dir.path,
+            policy: policy,
           ),
+          policy: policy,
         );
-
-        for (final doc in store.keysOf<Listing>()) {
-          final entity = store.get<Listing>(doc)!.value;
-          await adapter.persistEntity(
-            store: store,
-            registry: registry,
-            entity: entity,
-          );
-        }
-        for (final doc in store.keysOf<PriceSnapshot>()) {
-          final entity = store.get<PriceSnapshot>(doc)!.value;
-          await adapter.persistEntity(
-            store: store,
-            registry: registry,
-            entity: entity,
-          );
-        }
-
-        // "Restart": a brand-new store hydrated from the same adapter.
-        final restarted = ZfaStore(registry: registry);
-        await adapter.hydrate<Listing>(registry: registry, store: restarted);
-        await adapter.hydrate<PriceSnapshot>(
-          registry: registry,
-          store: restarted,
+        final restartedPrice = _priceAdapter(
+          backend: LocalFileZfaPersistenceAdapter(
+            directory: dir.path,
+            policy: policy,
+          ),
+          policy: policy,
         );
+        expect((await restartedListing.load()).isOk, isTrue);
+        expect((await restartedPrice.load()).isOk, isTrue);
 
-        final listing = restarted.get<Listing>(sellerKey('seller-a', '42'));
-        final price = restarted.get<PriceSnapshot>(sellerKey('seller-a', '42'));
-        expect(listing?.value.title, 'Widget');
-        expect(listing?.value.sellerId, 'seller-a');
-        expect(price?.value.priceCents, 1999);
+        final readListing = await restartedListing.read(key);
+        final readPrice = await restartedPrice.read(key);
+        expect(readListing.valueOrNull?.title, 'Widget');
+        expect(readListing.valueOrNull?.sellerId, 'seller-a');
+        expect(readPrice.valueOrNull?.priceCents, 1999);
 
         await dir.delete(recursive: true);
       },
@@ -99,11 +122,12 @@ void main() {
     test(
       'a seller-scoped query never reads another seller\'s documents',
       () async {
-        final registry = ZfaTypeRegistry()
-          ..register<Listing>(Listing.descriptor)
-          ..register<PriceSnapshot>(PriceSnapshot.descriptor);
-        final store = ZfaStore(registry: registry);
-        store.upsert<Listing>(
+        final policy = ZfaPersistencePolicy(clock: _Clock().now);
+        final adapter = _listingAdapter(
+          backend: InMemoryZfaPersistenceAdapter(policy: policy),
+          policy: policy,
+        );
+        await adapter.upsert(
           Listing.fromTrusted(
             id: sellerKey('seller-a', '1'),
             sellerId: 'seller-a',
@@ -111,7 +135,7 @@ void main() {
             updatedAt: 1,
           ),
         );
-        store.upsert<Listing>(
+        await adapter.upsert(
           Listing.fromTrusted(
             id: sellerKey('seller-b', '1'),
             sellerId: 'seller-b',
@@ -120,67 +144,81 @@ void main() {
           ),
         );
 
-        final scoped = store.query<Listing>(
-          ZfaQuery<Listing>(where: [ListingFields.sellerId.equals('seller-a')]),
-        );
-        expect(scoped.map((d) => d.value.sellerId), everyElement('seller-a'));
+        final scoped = adapter
+            .query(where: ListingFields.sellerId.equals('seller-a'))
+            .all();
+        expect(scoped.map((e) => e.sellerId), everyElement('seller-a'));
         expect(scoped.length, 1);
-        expect(scoped.single.value.title, 'A1');
+        expect(scoped.single.title, 'A1');
       },
     );
   });
 
   group('crash safety — no duplicate or partial writes', () {
-    test(
-      'crash-before-commit leaves the previous value intact (in-memory)',
-      () async {
-        final policy = ZfaPersistencePolicy(
-          clock: _Clock().now,
-          fault: WriteFaultInjector.crashAt(
-            writeNumber: 2,
-            phase: CommitPhase.beforeCommit,
-          ),
-        );
-        final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
+    test('crash-before-commit leaves the previous value intact', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.beforeCommit,
+        ),
+      );
+      final adapter = _listingAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
 
-        await adapter.persist(Listing, {'id': 'a/1', 'sellerId': 'a'});
-        // The second write throws before mutating state; the seed stands.
-        await expectLater(
-          adapter.persist(Listing, {
-            'id': 'a/1',
-            'sellerId': 'a',
-            'title': 'X',
-          }),
-          throwsA(isA<SimulatedCrash>()),
-        );
-        final stored = await adapter.load(Listing, 'a/1');
-        expect(stored?['title'], isNull);
-      },
-    );
+      await adapter.upsert(
+        Listing.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          title: 'seed',
+          updatedAt: 0,
+        ),
+      );
+      final crashed = await adapter.upsert(
+        Listing.fromTrusted(id: 'a/1', sellerId: 'a', title: 'X', updatedAt: 0),
+      );
+      expect(crashed.isErr, isTrue);
+      final stored = await adapter.read('a/1');
+      expect(stored.valueOrNull?.title, 'seed');
+    });
 
-    test(
-      'crash-after-commit keeps exactly one committed value (in-memory)',
-      () async {
-        final policy = ZfaPersistencePolicy(
-          clock: _Clock().now,
-          fault: WriteFaultInjector.crashAt(
-            writeNumber: 2,
-            phase: CommitPhase.afterCommit,
-          ),
-        );
-        final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
+    test('crash-after-commit keeps exactly one committed value', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.afterCommit,
+        ),
+      );
+      final adapter = _listingAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
 
-        await adapter.persist(Listing, {'id': 'a/1', 'v': 1});
-        await expectLater(
-          adapter.persist(Listing, {'id': 'a/1', 'v': 2}),
-          throwsA(isA<SimulatedCrash>()),
-        );
-        // The second write committed before the crash: exactly one doc, value 2.
-        final all = await adapter.loadAll(Listing);
-        expect(all.length, 1);
-        expect(all.single['v'], 2);
-      },
-    );
+      await adapter.upsert(
+        Listing.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          title: 'v1',
+          updatedAt: 0,
+        ),
+      );
+      final crashed = await adapter.upsert(
+        Listing.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          title: 'v2',
+          updatedAt: 0,
+        ),
+      );
+      expect(crashed.isErr, isTrue);
+      // The second write committed before the crash: exactly one doc, value 2.
+      final all = await adapter.readAll();
+      expect(all.valueOrNull?.length, 1);
+      expect(all.valueOrNull?.single.title, 'v2');
+    });
 
     test('local-file crash-before-commit leaves no partial file', () async {
       final dir = await Directory.systemTemp.createTemp('zfa_store_2_');
@@ -191,17 +229,22 @@ void main() {
           phase: CommitPhase.beforeCommit,
         ),
       );
-      final adapter = LocalFileZfaPersistenceAdapter(
-        directory: dir.path,
+      final adapter = _listingAdapter(
+        backend: LocalFileZfaPersistenceAdapter(
+          directory: dir.path,
+          policy: policy,
+        ),
         policy: policy,
       );
-      await expectLater(
-        adapter.persist(Listing, {'id': 'a/1', 'sellerId': 'a'}),
-        throwsA(isA<SimulatedCrash>()),
+      final crashed = await adapter.upsert(
+        Listing.fromTrusted(id: 'a/1', sellerId: 'a', title: 'X', updatedAt: 0),
       );
-      expect(await adapter.load(Listing, 'a/1'), isNull);
+      expect(crashed.isErr, isTrue);
+      expect((await adapter.read('a/1')).valueOrNull, isNull);
       // No stray temp files left behind.
-      final leftovers = dir.listSync().where((e) => e.path.endsWith('.tmp'));
+      final leftovers = dir
+          .listSync(recursive: true)
+          .where((e) => e.path.endsWith('.tmp'));
       expect(leftovers, isEmpty);
       await dir.delete(recursive: true);
     });
@@ -217,19 +260,40 @@ void main() {
           ttls: {PriceSnapshot: const Duration(minutes: 15)},
           retentions: {Listing: const Duration(days: 7)},
         );
-        final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
+        final price = _priceAdapter(
+          backend: InMemoryZfaPersistenceAdapter(policy: policy),
+          policy: policy,
+        );
+        final listing = _listingAdapter(
+          backend: InMemoryZfaPersistenceAdapter(policy: policy),
+          policy: policy,
+        );
 
-        await adapter.persist(PriceSnapshot, {'id': 'a/1', 'capturedAt': 0});
-        await adapter.persist(Listing, {'id': 'a/1', 'sellerId': 'a'});
+        await price.upsert(
+          PriceSnapshot.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            priceCents: 1,
+            capturedAt: 0,
+          ),
+        );
+        await listing.upsert(
+          Listing.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            title: 'L',
+            updatedAt: 0,
+          ),
+        );
 
         clock.advance(const Duration(minutes: 16));
-        // Price is past its 15-minute TTL -> a fresh load is a miss.
-        expect(await adapter.load(PriceSnapshot, 'a/1'), isNull);
-        // Listing has no TTL and is within its 7-day retention -> still loads.
-        expect(await adapter.load(Listing, 'a/1'), isNotNull);
+        // Price is past its 15-minute TTL -> a fresh read is a miss.
+        expect((await price.read('a/1')).valueOrNull, isNull);
+        // Listing has no TTL and is within its 7-day retention -> still reads.
+        expect((await listing.read('a/1')).valueOrNull, isNotNull);
 
         // ... but the stale price is still retained for a stale serve.
-        final raw = adapter.readRaw(PriceSnapshot, 'a/1');
+        final raw = price.readRetained('a/1');
         expect(raw, isNotNull);
         expect(
           classifyFreshness(
@@ -242,8 +306,8 @@ void main() {
 
         clock.advance(const Duration(days: 8));
         // Past retention the listing is purged entirely.
-        expect(await adapter.load(Listing, 'a/1'), isNull);
-        expect(adapter.readRaw(Listing, 'a/1'), isNull);
+        expect((await listing.read('a/1')).valueOrNull, isNull);
+        expect(listing.readRetained('a/1'), isNull);
       },
     );
 
@@ -253,22 +317,23 @@ void main() {
         clock: clock.now,
         ttls: {PriceSnapshot: const Duration(minutes: 15)},
       );
-      final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
-      final registry = ZfaTypeRegistry()
-        ..register<PriceSnapshot>(PriceSnapshot.descriptor);
+      final adapter = _priceAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
       final reader = ZfaCacheReader<PriceSnapshot>(
         adapter: adapter,
-        registry: registry,
         policy: policy,
-        entityType: PriceSnapshot,
       );
 
-      await adapter.persist(PriceSnapshot, {
-        'id': 'a/1',
-        'sellerId': 'a',
-        'priceCents': 100,
-        'capturedAt': 0,
-      });
+      await adapter.upsert(
+        PriceSnapshot.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          priceCents: 100,
+          capturedAt: 0,
+        ),
+      );
       clock.advance(const Duration(minutes: 20)); // now stale
 
       var fetched = 0;
@@ -290,8 +355,8 @@ void main() {
       // The background revalidation ran and persisted the fresh value.
       await reader.pending;
       expect(fetched, 1);
-      final refreshed = await adapter.load(PriceSnapshot, 'a/1');
-      expect(refreshed?['priceCents'], 200);
+      final refreshed = await adapter.read('a/1');
+      expect(refreshed.valueOrNull?.priceCents, 200);
     });
 
     test(
@@ -302,21 +367,22 @@ void main() {
           clock: clock.now,
           ttls: {PriceSnapshot: const Duration(minutes: 15)},
         );
-        final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
-        final registry = ZfaTypeRegistry()
-          ..register<PriceSnapshot>(PriceSnapshot.descriptor);
+        final adapter = _priceAdapter(
+          backend: InMemoryZfaPersistenceAdapter(policy: policy),
+          policy: policy,
+        );
         final reader = ZfaCacheReader<PriceSnapshot>(
           adapter: adapter,
-          registry: registry,
           policy: policy,
-          entityType: PriceSnapshot,
         );
-        await adapter.persist(PriceSnapshot, {
-          'id': 'a/1',
-          'sellerId': 'a',
-          'priceCents': 100,
-          'capturedAt': 0,
-        });
+        await adapter.upsert(
+          PriceSnapshot.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            priceCents: 100,
+            capturedAt: 0,
+          ),
+        );
         clock.advance(const Duration(minutes: 20)); // stale
 
         Future<PriceSnapshot> revalidate() async => PriceSnapshot.fromTrusted(
@@ -343,21 +409,22 @@ void main() {
         clock: clock.now,
         ttls: {PriceSnapshot: const Duration(minutes: 15)},
       );
-      final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
-      final registry = ZfaTypeRegistry()
-        ..register<PriceSnapshot>(PriceSnapshot.descriptor);
+      final adapter = _priceAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
       final reader = ZfaCacheReader<PriceSnapshot>(
         adapter: adapter,
-        registry: registry,
         policy: policy,
-        entityType: PriceSnapshot,
       );
-      await adapter.persist(PriceSnapshot, {
-        'id': 'a/1',
-        'sellerId': 'a',
-        'priceCents': 100,
-        'capturedAt': 0,
-      });
+      await adapter.upsert(
+        PriceSnapshot.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          priceCents: 100,
+          capturedAt: 0,
+        ),
+      );
       clock.advance(const Duration(hours: 1));
 
       // Fresh read is a miss (past TTL) ...
@@ -372,7 +439,7 @@ void main() {
     test('an older stored envelope is upgraded on read', () async {
       final dir = await Directory.systemTemp.createTemp('zfa_store_2_');
       final policy = ZfaPersistencePolicy(clock: _Clock().now);
-      final adapter = LocalFileZfaPersistenceAdapter(
+      final backend = LocalFileZfaPersistenceAdapter(
         directory: dir.path,
         policy: policy,
         schemaVersion: 2,
@@ -396,7 +463,7 @@ void main() {
         }),
       );
 
-      final loaded = await adapter.load(Listing, 'a-1');
+      final loaded = await backend.load(Listing, 'a-1');
       expect(loaded?['title'], 'migrated');
       await dir.delete(recursive: true);
     });
@@ -412,15 +479,15 @@ void main() {
           entityType: PriceSnapshot,
         ),
       );
-      final adapter = InMemoryZfaPersistenceAdapter(policy: policy);
+      final backend = InMemoryZfaPersistenceAdapter(policy: policy);
       // A write of a DIFFERENT type does not count toward the target.
-      await adapter.persist(Listing, {'id': 'a/1'});
-      await adapter.persist(Listing, {'id': 'a/2'});
+      await backend.persist(Listing, {'id': 'a/1'});
+      await backend.persist(Listing, {'id': 'a/2'});
       // First PriceSnapshot write (write #1 for the target type) is fine.
-      await adapter.persist(PriceSnapshot, {'id': 'p/1'});
+      await backend.persist(PriceSnapshot, {'id': 'p/1'});
       // Second PriceSnapshot write throws.
       await expectLater(
-        adapter.persist(PriceSnapshot, {'id': 'p/2'}),
+        backend.persist(PriceSnapshot, {'id': 'p/2'}),
         throwsA(isA<SimulatedCrash>()),
       );
     });

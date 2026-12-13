@@ -1,5 +1,5 @@
 /// Freshness-aware reads — fresh / stale-while-revalidate / offline — over a
-/// persistence backend (v8, STO-V8-000).
+/// durable adapter (v8, STO-V8-000).
 ///
 /// A [ZfaCacheReader] decodes retained records through the registered
 /// descriptor's trust-boundary codec and classifies them against the policy's
@@ -7,22 +7,22 @@
 /// without re-deriving freshness each time:
 ///
 /// - [read] — a TTL-respecting read: [Freshness.fresh] serves the value,
-///   [Freshness.stale] / [Freshness.missing] serve `null` (use [readRaw] or
+///   [Freshness.stale] / [Freshness.missing] serve `null` (use [readOffline] or
 ///   [staleWhileRevalidate] to act on a stale value);
-/// - [readOffline] — an offline read: the retained value regardless of TTL
-///   (a stale-but-present document still answers);
+/// - [readOffline] — an offline read: the retained value regardless of TTL (a
+///   stale-but-present document still answers);
 /// - [staleWhileRevalidate] — serve the retained value immediately (fresh or
-///   stale) and refresh it in the background through [revalidate], persisting
+///   stale) and refresh it in the background through `revalidate`, persisting
 ///   the fresh value. A missing document degrades to a synchronous fetch.
 library;
 
 import 'dart:async';
 
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import 'durable_store_adapter.dart';
 import 'freshness.dart';
 import 'stored_document.dart';
-import 'zfa_freshness_adapter.dart';
 import 'zfa_persistence_policy.dart';
 
 /// A value served by [ZfaCacheReader.staleWhileRevalidate].
@@ -38,25 +38,16 @@ class ServedRead<T> {
 }
 
 /// Decodes and classifies retained records for one entity type [T].
-class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
-  /// Creates a reader over [adapter] for entity type [entityType].
-  ///
-  /// [registry] resolves [T]'s descriptor; [policy] supplies the clock and the
-  /// per-type TTL used to classify freshness.
+class ZfaCacheReader<T extends ZorphyEntityBase> {
+  /// Creates a reader over [adapter], classified against [policy].
   ZfaCacheReader({
-    required ZfaFreshnessAdapter adapter,
-    required ZfaTypeRegistry registry,
+    required RetainedReader<T> adapter,
     required ZfaPersistencePolicy policy,
-    required Type entityType,
   }) : _adapter = adapter,
-       _registry = registry,
-       _policy = policy,
-       _entityType = entityType;
+       _policy = policy;
 
-  final ZfaFreshnessAdapter _adapter;
-  final ZfaTypeRegistry _registry;
+  final RetainedReader<T> _adapter;
   final ZfaPersistencePolicy _policy;
-  final Type _entityType;
   final List<Future<void>> _pending = <Future<void>>[];
 
   /// Completes once every background revalidation started so far has settled.
@@ -67,10 +58,10 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
 
   /// A TTL-respecting read: the value when [Freshness.fresh], else `null`.
   Future<ServedRead<T?>> read(String id) async {
-    final doc = _adapter.readRaw(_entityType, id);
+    final doc = _adapter.readRetained(id);
     final freshness = classifyFreshness(
       doc: doc,
-      ttl: _policy.ttl(_entityType),
+      ttl: _policy.ttl(T),
       now: _policy.now(),
     );
     if (freshness != Freshness.fresh || doc == null) {
@@ -82,7 +73,7 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
   /// An offline read: the retained value regardless of TTL, or `null` when
   /// nothing is retained.
   Future<T?> readOffline(String id) async {
-    final doc = _adapter.readRaw(_entityType, id);
+    final doc = _adapter.readRetained(id);
     if (doc == null) return null;
     return _decode(doc);
   }
@@ -99,10 +90,10 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
     String id, {
     required Future<T> Function() revalidate,
   }) async {
-    final doc = _adapter.readRaw(_entityType, id);
+    final doc = _adapter.readRetained(id);
     final freshness = classifyFreshness(
       doc: doc,
-      ttl: _policy.ttl(_entityType),
+      ttl: _policy.ttl(T),
       now: _policy.now(),
     );
 
@@ -117,7 +108,7 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
     }
 
     // Stale: serve now, refresh in the background.
-    final future = _refresh(id, revalidate);
+    final future = _refresh(revalidate);
     // Drain the future once it settles so a long-lived reader does not
     // accumulate one completed future per stale read (and `pending` does not
     // re-await all history).
@@ -125,7 +116,7 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
     return ServedRead<T?>(value: _decode(doc), freshness: freshness);
   }
 
-  Future<void> _refresh(String id, Future<T> Function() revalidate) async {
+  Future<void> _refresh(Future<T> Function() revalidate) async {
     try {
       final fresh = await revalidate();
       await _persist(fresh);
@@ -134,12 +125,10 @@ class ZfaCacheReader<T extends ZorphyEntityBase<Object?>> {
     }
   }
 
-  Future<void> _persist(T entity) =>
-      _adapter.persist(_entityType, _registry.resolve<T>().toWire(entity));
+  Future<void> _persist(T entity) => _adapter.persistEntity(entity);
 
   T? _decode(StoredDocument doc) {
-    final descriptor = _registry.resolve<T>();
-    return switch (descriptor.fromWire(doc.wire)) {
+    return switch (_adapter.descriptor.fromWire(doc.wire)) {
       BoundaryOk<T>(:final value) => value,
       _ => null,
     };

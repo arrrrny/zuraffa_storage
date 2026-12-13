@@ -26,8 +26,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:zuraffa/zuraffa.dart';
-
 import 'fault_injection.dart';
 import 'schema_migration.dart';
 import 'stored_document.dart';
@@ -35,7 +33,7 @@ import 'zfa_freshness_adapter.dart';
 import 'zfa_persistence_policy.dart';
 
 /// A local-file persistence backend.
-class LocalFileZfaPersistenceAdapter extends ZfaFreshnessAdapter {
+class LocalFileZfaPersistenceAdapter implements ZfaFreshnessAdapter {
   /// Creates a backend rooted at [directory].
   ///
   /// [policy] carries the injected clock, per-type TTL/retention and any armed

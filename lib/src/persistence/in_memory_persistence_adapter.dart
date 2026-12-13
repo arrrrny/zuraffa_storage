@@ -16,15 +16,13 @@ library;
 
 import 'dart:collection';
 
-import 'package:zuraffa/zuraffa.dart';
-
 import 'fault_injection.dart';
 import 'stored_document.dart';
 import 'zfa_freshness_adapter.dart';
 import 'zfa_persistence_policy.dart';
 
 /// An in-memory persistence backend.
-class InMemoryZfaPersistenceAdapter extends ZfaFreshnessAdapter {
+class InMemoryZfaPersistenceAdapter implements ZfaFreshnessAdapter {
   /// Creates an empty in-memory backend.
   ///
   /// [policy] carries the injected clock, per-type TTL/retention and any armed

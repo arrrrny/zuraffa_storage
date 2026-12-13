@@ -1,29 +1,33 @@
-// Unit tests for ArtifactPublisher, ArtifactContext, and MinIOArtifactHook
-// key building logic.
+// Unit tests for the artifact-publishing capability: ArtifactContext,
+// ArtifactHook dispatch and MinIOArtifactHook key building.
 //
 // These tests run without any external dependencies (no MinIO needed).
 
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_storage/zuraffa_storage.dart';
 
 // ---------------------------------------------------------------------------
-// Test hook that captures the ArtifactContext for inspection
+// Test hooks that capture the ArtifactContext for inspection
 // ---------------------------------------------------------------------------
 
 class CapturingHook extends ArtifactHook {
-  ArtifactContext? lastContext;
+  ArtifactContext? lastArtifact;
   int callCount = 0;
 
   @override
   String get id => 'test-capturing';
 
   @override
-  Future<void> onPublish(ArtifactContext context) async {
-    lastContext = context;
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) async {
+    lastArtifact = artifact;
     callCount++;
+    return const Ok<void, AppFailure>(null);
   }
 }
 
@@ -34,13 +38,16 @@ class RejectingHook extends ArtifactHook {
   String get id => 'test-rejecting';
 
   @override
-  bool shouldPublish(ArtifactContext context) {
+  bool shouldPublish(ArtifactContext artifact) {
     checkCount++;
     return false;
   }
 
   @override
-  Future<void> onPublish(ArtifactContext context) async {
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) async {
     fail('Should not be called');
   }
 }
@@ -50,7 +57,10 @@ class ThrowingHook extends ArtifactHook {
   String get id => 'test-throwing';
 
   @override
-  Future<void> onPublish(ArtifactContext context) async {
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) async {
     throw Exception('Hook exploded');
   }
 }
@@ -75,73 +85,77 @@ class CapturingMinioClient extends MinioClient {
   Uint8List? lastBytes;
 
   @override
-  Future<bool> putObject({
+  Future<Result<void, AppFailure>> putObject({
     required String bucket,
     required String key,
     required String data,
     String contentType = 'application/octet-stream',
     Map<String, String>? metadata,
+    required ZfaContext context,
   }) async {
     lastBucket = bucket;
     lastKey = key;
     lastContentType = contentType;
     lastMetadata = metadata;
     lastData = data;
-    return true;
+    return const Ok<void, AppFailure>(null);
   }
 
   @override
-  Future<bool> putObjectBytes({
+  Future<Result<void, AppFailure>> putObjectBytes({
     required String bucket,
     required String key,
     required Uint8List bytes,
     String contentType = 'application/octet-stream',
     Map<String, String>? metadata,
+    required ZfaContext context,
   }) async {
     lastBucket = bucket;
     lastKey = key;
     lastContentType = contentType;
     lastMetadata = metadata;
     lastBytes = bytes;
-    return true;
+    return const Ok<void, AppFailure>(null);
   }
 }
 
 void main() {
+  final ZfaContext kernel = ZfaContext.root();
+
   group('ArtifactContext', () {
     test('creates with required fields and defaults', () {
-      final ctx = ArtifactContext(
+      final artifact = ArtifactContext(
         id: 'test-123',
         data: 'hello',
         contentType: 'text/plain',
         reason: 'failure',
       );
 
-      expect(ctx.id, 'test-123');
-      expect(ctx.data, 'hello');
-      expect(ctx.contentType, 'text/plain');
-      expect(ctx.reason, 'failure');
-      expect(ctx.source, isNull);
-      expect(ctx.label, isNull);
-      expect(ctx.metadata, isEmpty);
-      expect(ctx.stackTrace, isNull);
-      expect(ctx.pathSegments, isEmpty);
-      expect(ctx.timestamp, isNotNull);
+      expect(artifact.id, 'test-123');
+      expect(artifact.data, 'hello');
+      expect(artifact.contentType, 'text/plain');
+      expect(artifact.reason, 'failure');
+      expect(artifact.source, isNull);
+      expect(artifact.label, isNull);
+      expect(artifact.metadata, isEmpty);
+      expect(artifact.stackTrace, isNull);
+      expect(artifact.pathSegments, isEmpty);
+      expect(artifact.timestamp, isNotNull);
     });
 
     test('pathSegments defaults to empty list', () {
-      final ctx = ArtifactContext(
+      final artifact = ArtifactContext(
         id: 'test',
         data: 'x',
         contentType: 'text/plain',
         reason: 'debug',
       );
 
-      expect(ctx.pathSegments, equals(const <String>[]));
+      expect(artifact.pathSegments, equals(const <String>[]));
     });
 
     test('pathSegments is passed through', () {
-      final ctx = ArtifactContext(
+      final artifact = ArtifactContext(
         id: 'test',
         data: 'x',
         contentType: 'text/plain',
@@ -149,42 +163,42 @@ void main() {
         pathSegments: ['tr', 'gratis'],
       );
 
-      expect(ctx.pathSegments, equals(['tr', 'gratis']));
+      expect(artifact.pathSegments, equals(['tr', 'gratis']));
     });
 
     test('convenience getters work correctly', () {
-      final failCtx = ArtifactContext(
+      final failArtifact = ArtifactContext(
         id: 'f',
         data: '<html></html>',
         contentType: 'text/html',
         reason: 'failure',
       );
-      expect(failCtx.reason, 'failure');
-      expect(failCtx.reason == 'scan', isFalse);
-      expect(failCtx.isText, isTrue);
-      expect(failCtx.isBinary, isFalse);
-      expect(failCtx.isHtml, isTrue);
-      expect(failCtx.isImage, isFalse);
-      expect(failCtx.dataAsString, '<html></html>');
-      expect(failCtx.dataAsBytes, isNull);
+      expect(failArtifact.reason, 'failure');
+      expect(failArtifact.reason == 'scan', isFalse);
+      expect(failArtifact.isText, isTrue);
+      expect(failArtifact.isBinary, isFalse);
+      expect(failArtifact.isHtml, isTrue);
+      expect(failArtifact.isImage, isFalse);
+      expect(failArtifact.dataAsString, '<html></html>');
+      expect(failArtifact.dataAsBytes, isNull);
 
-      final scanCtx = ArtifactContext(
+      final scanArtifact = ArtifactContext(
         id: 's',
         data: Uint8List(10),
         contentType: 'image/jpeg',
         reason: 'scan',
       );
-      expect(scanCtx.reason == 'failure', isFalse);
-      expect(scanCtx.reason, 'scan');
-      expect(scanCtx.isText, isFalse);
-      expect(scanCtx.isBinary, isTrue);
-      expect(scanCtx.isImage, isTrue);
-      expect(scanCtx.dataAsString, isNull);
-      expect(scanCtx.dataAsBytes, isNotNull);
+      expect(scanArtifact.reason == 'failure', isFalse);
+      expect(scanArtifact.reason, 'scan');
+      expect(scanArtifact.isText, isFalse);
+      expect(scanArtifact.isBinary, isTrue);
+      expect(scanArtifact.isImage, isTrue);
+      expect(scanArtifact.dataAsString, isNull);
+      expect(scanArtifact.dataAsBytes, isNotNull);
     });
 
     test('typed metadata access', () {
-      final ctx = ArtifactContext(
+      final artifact = ArtifactContext(
         id: 'test',
         data: '',
         contentType: 'text/plain',
@@ -192,9 +206,9 @@ void main() {
         metadata: {'count': 42, 'name': 'test'},
       );
 
-      expect(ctx.get<int>('count'), 42);
-      expect(ctx.get<String>('name'), 'test');
-      expect(ctx.get<String>('missing'), isNull);
+      expect(artifact.get<int>('count'), 42);
+      expect(artifact.get<String>('name'), 'test');
+      expect(artifact.get<String>('missing'), isNull);
     });
   });
 
@@ -203,50 +217,50 @@ void main() {
     late CapturingHook hook;
 
     setUp(() {
-      // Use the singleton but clear hooks for isolation
-      publisher = ArtifactPublisher.instance;
-      publisher.clear();
+      publisher = ArtifactPublisher();
       hook = CapturingHook();
       publisher.register(hook);
     });
 
-    tearDown(() {
-      publisher.clear();
-    });
-
     test('publish() passes all fields to hook', () async {
       await publisher.publish(
-        'test data',
-        id: 'abc-123',
-        contentType: 'text/html; charset=utf-8',
-        reason: 'failure',
-        source: 'TestSource',
-        label: 'TestLabel',
-        metadata: {'key': 'value'},
-        pathSegments: ['seg1', 'seg2'],
+        ArtifactContext(
+          id: 'abc-123',
+          data: 'test data',
+          contentType: 'text/html; charset=utf-8',
+          reason: 'failure',
+          source: 'TestSource',
+          label: 'TestLabel',
+          metadata: {'key': 'value'},
+          pathSegments: ['seg1', 'seg2'],
+        ),
+        context: kernel,
       );
 
       expect(hook.callCount, 1);
-      final ctx = hook.lastContext!;
-      expect(ctx.id, 'abc-123');
-      expect(ctx.data, 'test data');
-      expect(ctx.contentType, 'text/html; charset=utf-8');
-      expect(ctx.reason, 'failure');
-      expect(ctx.source, 'TestSource');
-      expect(ctx.label, 'TestLabel');
-      expect(ctx.metadata, {'key': 'value'});
-      expect(ctx.pathSegments, ['seg1', 'seg2']);
+      final artifact = hook.lastArtifact!;
+      expect(artifact.id, 'abc-123');
+      expect(artifact.data, 'test data');
+      expect(artifact.contentType, 'text/html; charset=utf-8');
+      expect(artifact.reason, 'failure');
+      expect(artifact.source, 'TestSource');
+      expect(artifact.label, 'TestLabel');
+      expect(artifact.metadata, {'key': 'value'});
+      expect(artifact.pathSegments, ['seg1', 'seg2']);
     });
 
     test('publish() with empty pathSegments by default', () async {
       await publisher.publish(
-        'data',
-        id: 'x',
-        contentType: 'text/plain',
-        reason: 'debug',
+        ArtifactContext(
+          id: 'x',
+          data: 'data',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
       );
 
-      expect(hook.lastContext!.pathSegments, isEmpty);
+      expect(hook.lastArtifact!.pathSegments, isEmpty);
     });
 
     test('hooks are called in priority order', () async {
@@ -258,10 +272,13 @@ void main() {
       publisher.register(_OrderTrackingHook('mid', 50, order));
 
       await publisher.publish(
-        'x',
-        id: 'test',
-        contentType: 'text/plain',
-        reason: 'debug',
+        ArtifactContext(
+          id: 'test',
+          data: 'x',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
       );
 
       expect(order, ['low', 'mid', 'high']);
@@ -272,10 +289,13 @@ void main() {
       publisher.register(rejecting);
 
       await publisher.publish(
-        'x',
-        id: 'test',
-        contentType: 'text/plain',
-        reason: 'debug',
+        ArtifactContext(
+          id: 'test',
+          data: 'x',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
       );
 
       expect(rejecting.checkCount, greaterThanOrEqualTo(1));
@@ -285,16 +305,18 @@ void main() {
     test('hook exception does not block other hooks', () async {
       publisher.register(ThrowingHook());
 
-      // CapturingHook has priority 0, ThrowingHook has priority 0
-      // Both should be attempted; CapturingHook should still get called
-      await publisher.publish(
-        'x',
-        id: 'test',
-        contentType: 'text/plain',
-        reason: 'debug',
+      final result = await publisher.publish(
+        ArtifactContext(
+          id: 'test',
+          data: 'x',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
       );
 
       expect(hook.callCount, 1);
+      expect(result.isErr, isTrue);
     });
 
     test('register replaces hook with same id', () async {
@@ -302,14 +324,23 @@ void main() {
       publisher.register(hook2); // Same id as hook
 
       await publisher.publish(
-        'x',
-        id: 'test',
-        contentType: 'text/plain',
-        reason: 'debug',
+        ArtifactContext(
+          id: 'test',
+          data: 'x',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
       );
 
       expect(hook.callCount, 0); // replaced
       expect(hook2.callCount, 1);
+    });
+
+    test('unregister removes a hook by id', () {
+      expect(publisher.unregister('test-capturing'), isTrue);
+      expect(publisher.hooks, isEmpty);
+      expect(publisher.unregister('test-capturing'), isFalse);
     });
   });
 
@@ -326,7 +357,7 @@ void main() {
       const url =
           'https://www.google.com.tr/async/oapv?udm=28&q=Amazon’un%20Secimi%20Finish%20Quantum%20100%20Kapsul%20Bulasik%20Makinesi%20Deterjani%20Tableti%20Kokusuz&async=very-long-value';
 
-      await hook.onPublish(
+      final result = await hook.onPublish(
         ArtifactContext(
           id: 'artifact-123',
           data: '<html>hello</html>',
@@ -340,8 +371,10 @@ void main() {
             'statusCode': 200,
           },
         ),
+        context: kernel,
       );
 
+      expect(result.isOk, isTrue);
       final metadata = client.lastMetadata;
       expect(metadata, isNotNull);
       expect(metadata!['artifact-reason'], 'success');
@@ -364,7 +397,6 @@ void main() {
       // The sanitized value may be longer than the original when the
       // "[sanitized len=N] preview" wrapper is added.
       expect(metadata['ctx-url-value'], contains('[sanitized len='));
-      // Verify the value is a printable ASCII string
       expect(
         metadata['ctx-url-value']!.codeUnits.every((c) => c >= 32 && c <= 126),
         isTrue,
@@ -375,19 +407,31 @@ void main() {
         'success/scrape_provider/scrape_success/artifact-123.html',
       );
     });
-  });
 
-  // v8 removed the v7 FailureContext / toArtifactContext backward-compat shim
-  // (the failure union is now $Failure + ArtifactContext directly); the group
-  // that exercised it is gone with the shim.
+    test('a failed upload answers the typed failure', () async {
+      final failing = _FailingMinioClient();
+      final failingHook = MinIOArtifactHook(client: failing, bucket: 'b');
+      final result = await failingHook.onPublish(
+        ArtifactContext(
+          id: 'x',
+          data: 'x',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
+      );
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<NetworkFailure>());
+    });
+  });
 }
 
 class _OrderTrackingHook extends ArtifactHook {
+  _OrderTrackingHook(this._id, this._priority, this._order);
+
   final String _id;
   final int _priority;
   final List<String> _order;
-
-  _OrderTrackingHook(this._id, this._priority, this._order);
 
   @override
   String get id => _id;
@@ -396,7 +440,38 @@ class _OrderTrackingHook extends ArtifactHook {
   int get priority => _priority;
 
   @override
-  Future<void> onPublish(ArtifactContext context) async {
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) async {
     _order.add(_id);
+    return const Ok<void, AppFailure>(null);
+  }
+}
+
+class _FailingMinioClient extends MinioClient {
+  _FailingMinioClient()
+    : super(
+        endpoint: 'https://artifacts.zuzu.dev',
+        accessKey: 'test-access-key',
+        secretKey: 'test-secret-key',
+      );
+
+  @override
+  Future<Result<void, AppFailure>> putObject({
+    required String bucket,
+    required String key,
+    required String data,
+    String contentType = 'application/octet-stream',
+    Map<String, String>? metadata,
+    required ZfaContext context,
+  }) async {
+    return Result<void, AppFailure>.err(
+      AppFailure.network(
+        message: 'connection reset',
+        reason: NetworkFailureReason.reset,
+        vendorCode: 'ECONNRESET',
+      ),
+    );
   }
 }

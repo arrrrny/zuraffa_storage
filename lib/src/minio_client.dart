@@ -1,15 +1,105 @@
+import 'dart:async';
 import 'dart:convert';
-
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_minio/io.dart';
 import 'package:zuraffa_minio/minio.dart' as official;
 
-/// A lightweight S3-compatible client for MinIO operations.
+/// The object-storage capability port this package exposes (v8).
 ///
-/// This is a thin wrapper around the maintained `zuraffa_minio` fork of `minio` that provides
-/// a simpler, Result-style API while preserving the same functionality.
+/// Every fallible method takes the caller's [ZfaContext] as its trailing
+/// `context` argument (the `ZFA006` context-last convention) and answers a
+/// typed [Result] instead of throwing: transport errors become
+/// [NetworkFailure] (`reason` + `vendorCode`), deadlines become
+/// [TimeoutFailure], an S3 403 becomes [PolicyDeniedFailure], an S3 401 or a
+/// missing-key error becomes [UnauthenticatedFailure], and an S3 404 becomes
+/// [NotFoundFailure].
+abstract interface class ObjectStoragePort {
+  /// Stable port identifier.
+  String get id;
+
+  /// Whether [bucket] exists.
+  Future<Result<bool, AppFailure>> bucketExists(
+    String bucket, {
+    required ZfaContext context,
+  });
+
+  /// Creates [bucket] when it does not exist yet.
+  Future<Result<void, AppFailure>> ensureBucket(
+    String bucket, {
+    required ZfaContext context,
+  });
+
+  /// Uploads a string payload.
+  Future<Result<void, AppFailure>> putObject({
+    required String bucket,
+    required String key,
+    required String data,
+    String contentType = 'application/octet-stream',
+    Map<String, String>? metadata,
+    required ZfaContext context,
+  });
+
+  /// Uploads raw bytes.
+  Future<Result<void, AppFailure>> putObjectBytes({
+    required String bucket,
+    required String key,
+    required Uint8List bytes,
+    String contentType = 'application/octet-stream',
+    Map<String, String>? metadata,
+    required ZfaContext context,
+  });
+
+  /// Reads an object as a string; `Ok(null)` when it does not exist.
+  Future<Result<String?, AppFailure>> getObject(
+    String bucket,
+    String key, {
+    required ZfaContext context,
+  });
+
+  /// Deletes one object.
+  Future<Result<void, AppFailure>> deleteObject(
+    String bucket,
+    String key, {
+    required ZfaContext context,
+  });
+
+  /// Lists objects under [prefix].
+  Future<Result<List<ObjectInfo>, AppFailure>> listObjects(
+    String bucket, {
+    String? prefix,
+    bool recursive = false,
+    required ZfaContext context,
+  });
+
+  /// Mints a presigned GET URL.
+  Future<Result<String, AppFailure>> presignedGetObject(
+    String bucket,
+    String key, {
+    int expires = 604800,
+    required ZfaContext context,
+  });
+
+  /// Mints a presigned PUT URL.
+  Future<Result<String, AppFailure>> presignedPutObject(
+    String bucket,
+    String key, {
+    int expires = 604800,
+    required ZfaContext context,
+  });
+
+  /// Releases the client's resources.
+  void close();
+}
+
+/// A thin S3-compatible client over the maintained `zuraffa_minio` fork.
+///
+/// Implements [ObjectStoragePort]: every operation takes a [ZfaContext] and
+/// answers a typed [Result], so a caller composes failures instead of
+/// branching on booleans.
 ///
 /// ## Usage
 ///
@@ -18,19 +108,18 @@ import 'package:zuraffa_minio/minio.dart' as official;
 ///   endpoint: 'https://minio.myapp.com',
 ///   accessKey: 'minioadmin',
 ///   secretKey: 'minioadmin',
-///   region: 'us-east-1',
 /// );
-///
+/// final context = ZfaContext.root();
 /// await client.putObject(
 ///   bucket: 'scrape-failures',
-///   key: 'task-123/NetworkFailure_1719398400000.html',
+///   key: 'task-123/failure.html',
 ///   data: '<html>...</html>',
 ///   contentType: 'text/html',
+///   context: context,
 /// );
-///
 /// client.close();
 /// ```
-class MinioClient {
+class MinioClient implements ObjectStoragePort {
   static final Logger _logger = Logger('MinioClient');
 
   final official.Minio _delegate;
@@ -48,10 +137,6 @@ class MinioClient {
   final String region;
 
   /// Whether to use path-style addressing (`host/bucket/key`).
-  ///
-  /// MinIO always uses path-style, so this defaults to `true`.
-  /// Set to `false` only if you are talking to AWS S3 virtual-hosted
-  /// style buckets.
   final bool pathStyle;
 
   /// Creates a new MinIO client.
@@ -74,362 +159,449 @@ class MinioClient {
          pathStyle: pathStyle,
        );
 
+  @override
+  String get id => 'minio-object-storage';
+
   static String _stripScheme(String url) {
     return url.replaceFirst(RegExp(r'^https?://'), '');
+  }
+
+  /// Runs [body] under the caller's context and normalizes every error.
+  Future<Result<T, AppFailure>> _guard<T>({
+    required ZfaContext context,
+    required String operation,
+    required Future<T> Function() body,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<T, AppFailure>.err(abort);
+    try {
+      final value = await body();
+      context.throwIfCancelled();
+      return Result<T, AppFailure>.ok(value);
+    } on Object catch (error, stackTrace) {
+      final failure = _mapFailure(error, stackTrace, operation);
+      _logger.warning('$operation failed: ${failure.message}');
+      return Result<T, AppFailure>.err(failure);
+    }
+  }
+
+  /// Maps a raw error onto the v8 failure vocabulary.
+  ///
+  /// The S3 error code (and HTTP status) is what distinguishes an auth
+  /// problem from a permission problem from a missing object; the transport
+  /// error type names the network reason. The vendor's own code travels in
+  /// [NetworkFailure.vendorCode] so a caller can branch without parsing a
+  /// message.
+  static AppFailure _mapFailure(
+    Object error,
+    StackTrace stackTrace,
+    String operation,
+  ) {
+    if (error is AppFailure) return error;
+    if (error is ZfaContextAbortedException) return error.failure;
+    if (error is TimeoutException) {
+      return AppFailure.timeout(message: '$operation timed out: $error');
+    }
+    if (error is official.MinioAnonymousRequestError ||
+        error is official.MinioAccessKeyRequiredError ||
+        error is official.MinioSecretKeyRequiredError) {
+      return AppFailure.unauthenticated(
+        message: '$operation: $error',
+        provider: 'minio',
+      );
+    }
+    if (error is official.MinioRequestCancelledError) {
+      return AppFailure.cancelled(message: '$operation cancelled: $error');
+    }
+    if (error is official.MinioS3Error) {
+      final vendorCode = error.error?.code;
+      final statusCode = error.response?.statusCode;
+      final message = '$operation: ${error.error?.message ?? error.message}';
+      if (vendorCode == 'AccessDenied' || statusCode == 403) {
+        return AppFailure.policyDenied(message: message, code: vendorCode);
+      }
+      if (vendorCode == 'InvalidAccessKeyId' ||
+          vendorCode == 'SignatureDoesNotMatch' ||
+          statusCode == 401) {
+        return AppFailure.unauthenticated(message: message, provider: 'minio');
+      }
+      if (vendorCode == 'NoSuchKey' ||
+          vendorCode == 'NoSuchBucket' ||
+          statusCode == 404) {
+        return AppFailure.notFound(message: message, code: vendorCode);
+      }
+      return AppFailure.network(
+        message: message,
+        statusCode: statusCode,
+        reason: NetworkFailureReason.protocol,
+        vendorCode: vendorCode,
+      );
+    }
+    if (error is official.MinioInvalidBucketNameError ||
+        error is official.MinioInvalidObjectNameError ||
+        error is official.MinioInvalidArgumentError ||
+        error is official.MinioExpiresParamError ||
+        error is official.MinioInvalidDateError ||
+        error is official.MinioInvalidPrefixError ||
+        error is official.MinioIncorrectSizeError ||
+        error is official.MinioInvalidXMLError ||
+        error is official.MinioInvalidPortError ||
+        error is official.MinioInvalidEndpointError) {
+      return AppFailure.unexpected(
+        message: '$operation: $error',
+        code: 'minio.invalid_argument',
+      );
+    }
+    if (error is SocketException) {
+      return AppFailure.network(
+        message: '$operation: $error',
+        reason: NetworkFailureReason.connect,
+        vendorCode: 'socket',
+      );
+    }
+    if (error is HandshakeException) {
+      return AppFailure.network(
+        message: '$operation: $error',
+        reason: NetworkFailureReason.tls,
+        vendorCode: 'tls',
+      );
+    }
+    if (error is HttpException) {
+      return AppFailure.network(
+        message: '$operation: $error',
+        reason: NetworkFailureReason.protocol,
+        vendorCode: 'http',
+      );
+    }
+    if (error is FormatException) {
+      return AppFailure.boundaryViolation(
+        message: '$operation: malformed response: $error',
+        violations: const <FieldViolation>[],
+      );
+    }
+    if (error is official.MinioError) {
+      return AppFailure.unexpected(
+        message: '$operation: $error',
+        code: 'minio.error',
+      );
+    }
+    return AppFailure.from(error, stackTrace);
   }
 
   // ---------------------------------------------------------------------------
   // Bucket operations
   // ---------------------------------------------------------------------------
 
-  /// Check whether a bucket exists.
-  ///
-  /// Returns `true` if the bucket exists and is accessible.
-  Future<bool> bucketExists(String bucket) async {
-    try {
-      return await _delegate.bucketExists(bucket);
-    } catch (e, stackTrace) {
-      _logger.severe('bucketExists failed for $bucket', e, stackTrace);
-      return false;
-    }
+  @override
+  Future<Result<bool, AppFailure>> bucketExists(
+    String bucket, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'bucketExists($bucket)',
+      body: () => _delegate.bucketExists(bucket),
+    );
   }
 
-  /// Create a bucket if it does not already exist.
+  /// Creates [bucket] when it does not exist yet.
   ///
-  /// Returns `true` if the bucket was created or already exists.
-  Future<bool> ensureBucket(String bucket) async {
-    try {
-      await _delegate.makeBucket(bucket, region);
-      _logger.info('Bucket created: $bucket');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.warning(
-        'makeBucket failed for $bucket; checking whether bucket already exists',
-        e,
-        stackTrace,
-      );
-
-      final exists = await bucketExists(bucket);
-      if (exists) {
-        _logger.fine('Bucket already exists or is accessible: $bucket');
-        return true;
-      }
-
-      _logger.severe('ensureBucket failed for $bucket', e, stackTrace);
-      return false;
-    }
+  /// A create that fails because the bucket already exists is a success: the
+  /// post-condition is "the bucket is there", not "this call made it".
+  @override
+  Future<Result<void, AppFailure>> ensureBucket(
+    String bucket, {
+    required ZfaContext context,
+  }) async {
+    final created = await _guard(
+      context: context,
+      operation: 'makeBucket($bucket)',
+      body: () => _delegate.makeBucket(bucket, region),
+    );
+    if (created case Ok()) return const Ok<void, AppFailure>(null);
+    final exists = await bucketExists(bucket, context: context);
+    if (exists case Ok(value: true)) return const Ok<void, AppFailure>(null);
+    return Result<void, AppFailure>.err(created.errorOrNull!);
   }
 
-  /// Remove an empty bucket.
-  ///
-  /// Returns `true` on success.
-  Future<bool> removeBucket(String bucket) async {
-    try {
-      await _delegate.removeBucket(bucket);
-      _logger.fine('Bucket removed: $bucket');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('removeBucket failed for $bucket', e, stackTrace);
-      return false;
-    }
+  /// Removes an empty bucket.
+  Future<Result<void, AppFailure>> removeBucket(
+    String bucket, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'removeBucket($bucket)',
+      body: () => _delegate.removeBucket(bucket),
+    );
   }
 
-  /// Get the region of a bucket.
-  ///
-  /// Returns the region string (e.g. `us-east-1`), or `null` on failure.
-  Future<String?> getBucketRegion(String bucket) async {
-    try {
-      return await _delegate.getBucketRegion(bucket);
-    } catch (e, stackTrace) {
-      _logger.severe('getBucketRegion failed for $bucket', e, stackTrace);
-      return null;
-    }
+  /// The region of [bucket].
+  Future<Result<String?, AppFailure>> getBucketRegion(
+    String bucket, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'getBucketRegion($bucket)',
+      body: () => _delegate.getBucketRegion(bucket),
+    );
   }
 
   // ---------------------------------------------------------------------------
-  // Object operations — string / bytes
+  // Object operations
   // ---------------------------------------------------------------------------
 
-  /// Upload a string payload to [bucket]/[key].
-  ///
-  /// - [data] is the body to upload (e.g. HTML content).
-  /// - [contentType] defaults to `application/octet-stream`.
-  /// - [metadata] is optional custom headers (x-amz-meta-*).
-  ///
-  /// Returns `true` on success, `false` on failure (errors are logged).
-  Future<bool> putObject({
+  @override
+  Future<Result<void, AppFailure>> putObject({
     required String bucket,
     required String key,
     required String data,
     String contentType = 'application/octet-stream',
     Map<String, String>? metadata,
-  }) async {
-    try {
-      _logger.fine('PUT $bucket/$key (${data.length} bytes)');
-      final bytes = utf8.encode(data);
-      await _delegate.putObject(
-        bucket,
-        key,
-        Stream.value(Uint8List.fromList(bytes)),
-        metadata: _withContentType(metadata, contentType),
-      );
-      _logger.fine('PUT succeeded: $bucket/$key');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('PUT failed for $bucket/$key', e, stackTrace);
-      return false;
-    }
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'putObject($bucket/$key)',
+      body: () async {
+        final bytes = utf8.encode(data);
+        await _delegate.putObject(
+          bucket,
+          key,
+          Stream.value(Uint8List.fromList(bytes)),
+          metadata: _withContentType(metadata, contentType),
+        );
+      },
+    );
   }
 
-  /// Upload raw bytes to [bucket]/[key].
-  ///
-  /// Use this for binary data (images, compressed files, etc.).
-  Future<bool> putObjectBytes({
+  @override
+  Future<Result<void, AppFailure>> putObjectBytes({
     required String bucket,
     required String key,
     required Uint8List bytes,
     String contentType = 'application/octet-stream',
     Map<String, String>? metadata,
-  }) async {
-    try {
-      _logger.fine('PUT bytes $bucket/$key (${bytes.length} bytes)');
-      await _delegate.putObject(
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'putObjectBytes($bucket/$key)',
+      body: () => _delegate.putObject(
         bucket,
         key,
         Stream.value(bytes),
         metadata: _withContentType(metadata, contentType),
-      );
-      _logger.fine('PUT bytes succeeded: $bucket/$key');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('PUT bytes failed for $bucket/$key', e, stackTrace);
-      return false;
-    }
+      ),
+    );
   }
 
-  /// Retrieve an object as a string.
-  ///
-  /// Returns `null` if the object does not exist or the request fails.
-  Future<String?> getObject(String bucket, String key) async {
-    try {
-      final stream = await _delegate.getObject(bucket, key);
-      final bytesBuilder = BytesBuilder(copy: false);
-      await for (final chunk in stream) {
-        bytesBuilder.add(chunk);
-      }
-      return utf8.decode(bytesBuilder.takeBytes());
-    } catch (e, stackTrace) {
-      _logger.severe('GET failed for $bucket/$key', e, stackTrace);
-      return null;
-    }
+  @override
+  Future<Result<String?, AppFailure>> getObject(
+    String bucket,
+    String key, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'getObject($bucket/$key)',
+      body: () async {
+        final stream = await _delegate.getObject(bucket, key);
+        final bytesBuilder = BytesBuilder(copy: false);
+        await for (final chunk in stream) {
+          bytesBuilder.add(chunk);
+        }
+        return utf8.decode(bytesBuilder.takeBytes());
+      },
+    );
   }
 
-  /// Delete an object.
-  ///
-  /// Returns `true` on success (or if the object did not exist).
-  Future<bool> deleteObject(String bucket, String key) async {
-    try {
-      await _delegate.removeObject(bucket, key);
-      _logger.fine('DELETE succeeded: $bucket/$key');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('DELETE failed for $bucket/$key', e, stackTrace);
-      return false;
-    }
+  @override
+  Future<Result<void, AppFailure>> deleteObject(
+    String bucket,
+    String key, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'deleteObject($bucket/$key)',
+      body: () => _delegate.removeObject(bucket, key),
+    );
   }
 
-  /// Delete multiple objects.
-  ///
-  /// Returns `true` if all deletions succeeded.
-  Future<bool> deleteObjects(String bucket, List<String> keys) async {
-    try {
-      await _delegate.removeObjects(bucket, keys);
-      _logger.fine('DELETE multiple succeeded: $bucket/${keys.length} objects');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('DELETE multiple failed for $bucket', e, stackTrace);
-      return false;
-    }
+  /// Deletes several objects in one request.
+  Future<Result<void, AppFailure>> deleteObjects(
+    String bucket,
+    List<String> keys, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'deleteObjects($bucket)',
+      body: () => _delegate.removeObjects(bucket, keys),
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Object operations — file-based
   // ---------------------------------------------------------------------------
 
-  /// Upload a local file to [bucket]/[key].
-  ///
-  /// Content-Type is auto-detected from the file extension.
-  /// - [metadata] is optional custom headers (x-amz-meta-*).
-  ///
-  /// Returns `true` on success, `false` on failure.
-  Future<bool> fPutObject({
+  /// Uploads a local file.
+  Future<Result<void, AppFailure>> fPutObject({
     required String bucket,
     required String key,
     required String filePath,
     Map<String, String>? metadata,
-  }) async {
-    try {
-      _logger.fine('fPutObject $bucket/$key from $filePath');
-      await _delegate.fPutObject(
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'fPutObject($bucket/$key)',
+      body: () => _delegate.fPutObject(
         bucket,
         key,
         filePath,
         metadata: _sanitizeMetadata(metadata),
-      );
-      _logger.fine('fPutObject succeeded: $bucket/$key');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('fPutObject failed for $bucket/$key', e, stackTrace);
-      return false;
-    }
+      ),
+    );
   }
 
-  /// Download [bucket]/[key] and save it to [filePath].
-  ///
-  /// The parent directory is created automatically if needed.
-  /// Returns `true` on success, `false` on failure.
-  Future<bool> fGetObject({
+  /// Downloads an object to a local file.
+  Future<Result<void, AppFailure>> fGetObject({
     required String bucket,
     required String key,
     required String filePath,
-  }) async {
-    try {
-      _logger.fine('fGetObject $bucket/$key to $filePath');
-      await _delegate.fGetObject(bucket, key, filePath);
-      _logger.fine('fGetObject succeeded: $bucket/$key -> $filePath');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe('fGetObject failed for $bucket/$key', e, stackTrace);
-      return false;
-    }
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'fGetObject($bucket/$key)',
+      body: () => _delegate.fGetObject(bucket, key, filePath),
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Object metadata / copy
   // ---------------------------------------------------------------------------
 
-  /// Get metadata/stat for an object.
-  ///
-  /// Returns `null` if the object does not exist or the request fails.
-  Future<ObjectStat?> statObject(String bucket, String key) async {
-    try {
-      final stat = await _delegate.statObject(bucket, key);
-      return ObjectStat(
-        etag: stat.etag ?? '',
-        size: stat.size ?? 0,
-        lastModified: stat.lastModified,
-        metadata: stat.metaData?.map((k, v) => MapEntry(k, v ?? '')) ?? {},
-      );
-    } catch (e, stackTrace) {
-      _logger.severe('statObject failed for $bucket/$key', e, stackTrace);
-      return null;
-    }
+  /// Stat of an object; `Ok(null)` when it does not exist.
+  Future<Result<ObjectStat?, AppFailure>> statObject(
+    String bucket,
+    String key, {
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'statObject($bucket/$key)',
+      body: () async {
+        final stat = await _delegate.statObject(bucket, key);
+        return ObjectStat(
+          etag: stat.etag ?? '',
+          size: stat.size ?? 0,
+          lastModified: stat.lastModified,
+          metadata:
+              stat.metaData?.map((k, v) => MapEntry(k, v ?? '')) ??
+              <String, String>{},
+        );
+      },
+    );
   }
 
-  /// Copy an object within the same or different bucket.
-  ///
-  /// - [srcBucket] / [srcKey] — source object
-  /// - [destBucket] / [destKey] — destination object
-  ///
-  /// Returns `true` on success, `false` on failure.
-  Future<bool> copyObject({
+  /// Copies an object within or across buckets.
+  Future<Result<void, AppFailure>> copyObject({
     required String srcBucket,
     required String srcKey,
     required String destBucket,
     required String destKey,
-  }) async {
-    try {
-      _logger.fine('copyObject $srcBucket/$srcKey -> $destBucket/$destKey');
-      await _delegate.copyObject(destBucket, destKey, '$srcBucket/$srcKey');
-      _logger.fine('copyObject succeeded');
-      return true;
-    } catch (e, stackTrace) {
-      _logger.severe(
-        'copyObject failed: $srcBucket/$srcKey -> $destBucket/$destKey',
-        e,
-        stackTrace,
-      );
-      return false;
-    }
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'copyObject($srcBucket/$srcKey -> $destBucket/$destKey)',
+      body: () =>
+          _delegate.copyObject(destBucket, destKey, '$srcBucket/$srcKey'),
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Listing
   // ---------------------------------------------------------------------------
 
-  /// List objects in a bucket.
-  ///
-  /// - [bucket] — the bucket to list.
-  /// - [prefix] — filter keys starting with this prefix.
-  /// - [recursive] — whether to recurse into "directories" (default `false`).
-  ///
-  /// Returns a list of [ObjectInfo] on success, empty list on failure.
-  Future<List<ObjectInfo>> listObjects(
+  @override
+  Future<Result<List<ObjectInfo>, AppFailure>> listObjects(
     String bucket, {
     String? prefix,
     bool recursive = false,
-  }) async {
-    try {
-      final results = <ObjectInfo>[];
-      await for (final chunk in _delegate.listObjects(
-        bucket,
-        prefix: prefix ?? '',
-        recursive: recursive,
-      )) {
-        for (final obj in chunk.objects) {
-          results.add(
-            ObjectInfo(
-              key: obj.key ?? '',
-              size: obj.size ?? 0,
-              etag: obj.eTag ?? '',
-              lastModified: obj.lastModified,
-            ),
-          );
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'listObjects($bucket)',
+      body: () async {
+        final results = <ObjectInfo>[];
+        await for (final chunk in _delegate.listObjects(
+          bucket,
+          prefix: prefix ?? '',
+          recursive: recursive,
+        )) {
+          for (final obj in chunk.objects) {
+            results.add(
+              ObjectInfo(
+                key: obj.key ?? '',
+                size: obj.size ?? 0,
+                etag: obj.eTag ?? '',
+                lastModified: obj.lastModified,
+              ),
+            );
+          }
         }
-      }
-      return results;
-    } catch (e, stackTrace) {
-      _logger.severe('listObjects failed for $bucket', e, stackTrace);
-      return [];
-    }
+        return results;
+      },
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Presigned URLs
   // ---------------------------------------------------------------------------
 
-  /// Generate a presigned GET URL for an object.
-  ///
-  /// Returns a URL that can be used to access the object without credentials.
-  /// - [expires] defaults to 7 days (604800 seconds).
-  Future<String> presignedGetObject(
+  @override
+  Future<Result<String, AppFailure>> presignedGetObject(
     String bucket,
     String key, {
     int expires = 604800,
-  }) async {
-    return await _delegate.presignedGetObject(bucket, key, expires: expires);
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'presignedGetObject($bucket/$key)',
+      body: () => _delegate.presignedGetObject(bucket, key, expires: expires),
+    );
   }
 
-  /// Generate a presigned PUT URL for uploading an object.
-  ///
-  /// The URL allows PUT uploads without credentials.
-  /// - [expires] defaults to 7 days (604800 seconds).
-  Future<String> presignedPutObject(
+  @override
+  Future<Result<String, AppFailure>> presignedPutObject(
     String bucket,
     String key, {
     int expires = 604800,
-  }) async {
-    return await _delegate.presignedPutObject(bucket, key, expires: expires);
+    required ZfaContext context,
+  }) {
+    return _guard(
+      context: context,
+      operation: 'presignedPutObject($bucket/$key)',
+      body: () => _delegate.presignedPutObject(bucket, key, expires: expires),
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
-  /// Close the client.
+  /// Closes the client.
   ///
-  /// No-op — kept for API compatibility. The zuraffa_minio fork
-  /// manages its own HTTP client lifecycle.
+  /// No-op today: the zuraffa_minio fork manages its own HTTP client
+  /// lifecycle. Kept so a host can release the port uniformly.
+  @override
   void close() {}
 
   static const int _maxHeaderValueLength = 512;
@@ -508,17 +680,25 @@ class MinioClient {
 
 /// Metadata/stat result from [MinioClient.statObject].
 class ObjectStat {
-  final String etag;
-  final int size;
-  final DateTime? lastModified;
-  final Map<String, String> metadata;
-
+  /// Creates an object stat.
   const ObjectStat({
     required this.etag,
     required this.size,
     required this.lastModified,
     required this.metadata,
   });
+
+  /// The object's entity tag.
+  final String etag;
+
+  /// The object's size in bytes.
+  final int size;
+
+  /// When the object was last modified, when the server said.
+  final DateTime? lastModified;
+
+  /// The object's custom metadata.
+  final Map<String, String> metadata;
 
   @override
   String toString() =>
@@ -527,17 +707,25 @@ class ObjectStat {
 
 /// Info about a listed object.
 class ObjectInfo {
-  final String key;
-  final int size;
-  final String etag;
-  final DateTime? lastModified;
-
+  /// Creates an object listing entry.
   const ObjectInfo({
     required this.key,
     required this.size,
     required this.etag,
     this.lastModified,
   });
+
+  /// The object key.
+  final String key;
+
+  /// The object's size in bytes.
+  final int size;
+
+  /// The object's entity tag.
+  final String etag;
+
+  /// When the object was last modified, when the server said.
+  final DateTime? lastModified;
 
   @override
   String toString() => 'ObjectInfo(key=$key, size=$size, etag=$etag)';

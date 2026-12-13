@@ -7,8 +7,9 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
+import 'artifacts/artifact_hook.dart';
 import 'minio_client.dart';
 
 // ---------------------------------------------------------------------------
@@ -177,58 +178,64 @@ class MinIOArtifactHook extends ArtifactHook {
   }
 
   @override
-  Future<void> onPublish(ArtifactContext context) async {
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) async {
     // Ensure bucket exists on first upload
     if (ensureBucketExists && !_bucketEnsured) {
-      final ok = await client.ensureBucket(bucket);
-      if (!ok) {
+      final ensured = await client.ensureBucket(bucket, context: context);
+      if (ensured case Err(:final failure)) {
         _logger.severe(
           'MinIOArtifactHook: Could not create/access bucket "$bucket" — '
-          'skipping upload',
+          'skipping upload: ${failure.message}',
         );
-        return;
+        return Result<void, AppFailure>.err(failure);
       }
       _bucketEnsured = true;
     }
 
-    final key = _buildKey(context);
-    final ext = _extensionFor(context);
+    final key = _buildKey(artifact);
+    final ext = _extensionFor(artifact);
     final fullKey = ext != null ? '$key.$ext' : key;
 
-    // Build S3 metadata headers from context. Values must be safe for
+    // Build S3 metadata headers from the artifact. Values must be safe for
     // HTTP headers, so keys are normalized and long/non-ASCII values are
     // compacted into ASCII-safe summaries.
-    final s3Metadata = _buildS3Metadata(context);
+    final s3Metadata = _buildS3Metadata(artifact);
 
     _logger.info(
       'Uploading artifact to MinIO: bucket=$bucket, key=$fullKey, '
-      '${_dataSizeOf(context)}, reason=${context.reason}',
+      '${_dataSizeOf(artifact)}, reason=${artifact.reason}',
     );
 
-    final bool success;
-    if (context.isBinary) {
-      success = await client.putObjectBytes(
+    final Result<void, AppFailure> uploaded;
+    if (artifact.isBinary) {
+      uploaded = await client.putObjectBytes(
         bucket: bucket,
         key: fullKey,
-        bytes: context.dataAsBytes!,
-        contentType: context.contentType,
+        bytes: artifact.dataAsBytes!,
+        contentType: artifact.contentType,
         metadata: s3Metadata,
+        context: context,
       );
     } else {
-      success = await client.putObject(
+      uploaded = await client.putObject(
         bucket: bucket,
         key: fullKey,
-        data: context.data.toString(),
-        contentType: context.contentType,
+        data: artifact.data.toString(),
+        contentType: artifact.contentType,
         metadata: s3Metadata,
+        context: context,
       );
     }
 
-    if (success) {
-      _logger.info('Upload succeeded: $bucket/$fullKey');
-    } else {
-      _logger.warning('Upload failed: $bucket/$fullKey');
+    if (uploaded case Err(:final failure)) {
+      _logger.warning('Upload failed: $bucket/$fullKey: ${failure.message}');
+      return Result<void, AppFailure>.err(failure);
     }
+    _logger.info('Upload succeeded: $bucket/$fullKey');
+    return const Ok<void, AppFailure>(null);
   }
 
   static const int _maxMetadataValueLength = 512;
