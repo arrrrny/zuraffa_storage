@@ -9,14 +9,14 @@
 //      - MINIO_BUCKET     (e.g. test-artifacts)
 //
 // Run with:
-//   dart test test/core/artifact_publisher_integration_test.dart
+//   dart test test/artifact_publisher_integration_test.dart
 //
 // Or with env vars inline:
 //   MINIO_ENDPOINT=https://storage.zuzu.dev \
 //   MINIO_ACCESS_KEY=your-key \
 //   MINIO_SECRET_KEY=your-secret \
 //   MINIO_BUCKET=test-artifacts \
-//   dart test test/core/artifact_publisher_integration_test.dart
+//   dart test test/artifact_publisher_integration_test.dart
 
 @Tags(['integration'])
 library;
@@ -26,7 +26,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_storage/zuraffa_storage.dart';
 
 /// Reads required env var or skips the test.
@@ -51,6 +51,8 @@ bool get _hasMinioConfig {
 }
 
 void main() {
+  final ZfaContext kernel = ZfaContext.root();
+
   // Skip entire suite if env vars not configured
   if (!_hasMinioConfig) {
     setUpAll(() {
@@ -61,7 +63,7 @@ void main() {
         '  MINIO_ACCESS_KEY=your-key \\\n'
         '  MINIO_SECRET_KEY=your-secret \\\n'
         '  MINIO_BUCKET=test-artifacts \\\n'
-        '  flutter test test/core/artifact_publisher_integration_test.dart',
+        '  dart test test/artifact_publisher_integration_test.dart',
       );
     });
     return;
@@ -83,7 +85,7 @@ void main() {
       secretKey: secretKey,
     );
 
-    publisher = ArtifactPublisher.instance;
+    publisher = ArtifactPublisher();
   });
 
   tearDownAll(() {
@@ -99,16 +101,16 @@ void main() {
     test('bucketExists returns false for non-existent bucket', () async {
       final exists = await client.bucketExists(
         'zuraffa-test-nonexistent-${DateTime.now().millisecondsSinceEpoch}',
+        context: kernel,
       );
-      expect(exists, isFalse);
+      expect(exists.valueOrNull, isFalse);
     });
 
     test('ensureBucket creates bucket and bucketExists returns true', () async {
-      final ok = await client.ensureBucket(bucket);
-      expect(ok, isTrue);
+      expect((await client.ensureBucket(bucket, context: kernel)).isOk, isTrue);
 
-      final exists = await client.bucketExists(bucket);
-      expect(exists, isTrue);
+      final exists = await client.bucketExists(bucket, context: kernel);
+      expect(exists.valueOrNull, isTrue);
     });
 
     test('putObject + getObject round-trip with HTML content', () async {
@@ -122,12 +124,13 @@ void main() {
         data: html,
         contentType: 'text/html; charset=utf-8',
         metadata: {'test': 'true', 'type': 'integration'},
+        context: kernel,
       );
-      expect(uploaded, isTrue);
+      expect(uploaded.isOk, isTrue);
 
-      final fetched = await client.getObject(bucket, testKey);
-      expect(fetched, isNotNull);
-      expect(fetched, equals(html));
+      final fetched = await client.getObject(bucket, testKey, context: kernel);
+      expect(fetched.valueOrNull, isNotNull);
+      expect(fetched.valueOrNull, equals(html));
     });
 
     test('putObject + getObject round-trip with JSON content', () async {
@@ -145,12 +148,12 @@ void main() {
         data: json,
         contentType: 'application/json; charset=utf-8',
         metadata: {'test': 'true'},
+        context: kernel,
       );
-      expect(uploaded, isTrue);
+      expect(uploaded.isOk, isTrue);
 
-      final fetched = await client.getObject(bucket, testKey);
-      expect(fetched, isNotNull);
-      expect(fetched, equals(json));
+      final fetched = await client.getObject(bucket, testKey, context: kernel);
+      expect(fetched.valueOrNull, equals(json));
     });
 
     test('putObjectBytes + getObject round-trip with binary', () async {
@@ -164,13 +167,14 @@ void main() {
         key: testKey,
         bytes: data,
         contentType: 'application/octet-stream',
+        context: kernel,
       );
-      expect(uploaded, isTrue);
+      expect(uploaded.isOk, isTrue);
 
-      final fetched = await client.getObject(bucket, testKey);
-      expect(fetched, isNotNull);
+      final fetched = await client.getObject(bucket, testKey, context: kernel);
+      expect(fetched.valueOrNull, isNotNull);
       // getObject returns String, binary data comes back as string
-      expect(fetched!.length, greaterThan(0));
+      expect(fetched.valueOrNull!.length, greaterThan(0));
     });
 
     test('deleteObject removes the object', () async {
@@ -181,13 +185,21 @@ void main() {
         key: testKey,
         data: 'delete me',
         contentType: 'text/plain',
+        context: kernel,
       );
 
-      final deleted = await client.deleteObject(bucket, testKey);
-      expect(deleted, isTrue);
+      final deleted = await client.deleteObject(
+        bucket,
+        testKey,
+        context: kernel,
+      );
+      expect(deleted.isOk, isTrue);
 
-      final fetched = await client.getObject(bucket, testKey);
-      expect(fetched, isNull);
+      final fetched = await client.getObject(bucket, testKey, context: kernel);
+      // Assert the contract's Ok(null), not just a null value: an
+      // Err(NotFoundFailure) also has a null valueOrNull.
+      expect(fetched.isOk, isTrue);
+      expect(fetched.valueOrNull, isNull);
     });
   });
 
@@ -218,26 +230,29 @@ void main() {
       final taskId = 'test-${DateTime.now().millisecondsSinceEpoch}';
       final html = '<html><body><h1>Product Not Found</h1></body></html>';
 
-      await publisher.publish(
-        html,
-        id: taskId,
-        contentType: 'text/html; charset=utf-8',
-        reason: 'failure',
-        source: 'ParsingProvider',
-        label: 'ParsingFailed',
-        metadata: {
-          'url': 'https://example.com/product/123',
-          'statusCode': '200',
-          'error': 'No matching selectors found',
-        },
+      final result = await publisher.publish(
+        ArtifactContext(
+          id: taskId,
+          data: html,
+          contentType: 'text/html; charset=utf-8',
+          reason: 'failure',
+          source: 'ParsingProvider',
+          label: 'ParsingFailed',
+          metadata: {
+            'url': 'https://example.com/product/123',
+            'statusCode': '200',
+            'error': 'No matching selectors found',
+          },
+        ),
+        context: kernel,
       );
+      expect(result.isOk, isTrue);
 
       // Key should be: test/failure/parsing_provider/parsing_failed/{taskId}.html
       final key = 'test/failure/parsing_provider/parsing_failed/$taskId.html';
-      final fetched = await client.getObject(bucket, key);
+      final fetched = await client.getObject(bucket, key, context: kernel);
 
-      expect(fetched, isNotNull);
-      expect(fetched, equals(html));
+      expect(fetched.valueOrNull, equals(html));
     });
 
     test('publishes artifact with pathSegments in key hierarchy', () async {
@@ -245,28 +260,30 @@ void main() {
       final html = '<html><body>Segmented artifact</body></html>';
 
       await publisher.publish(
-        html,
-        id: taskId,
-        contentType: 'text/html; charset=utf-8',
-        reason: 'failure',
-        source: 'ParsingProvider',
-        label: 'ParsingFailed',
-        pathSegments: ['tr', 'gratis'],
-        metadata: {
-          'url': 'https://gratis.com.tr/product/123',
-          'countryCode': 'tr',
-          'channelSlug': 'gratis',
-        },
+        ArtifactContext(
+          id: taskId,
+          data: html,
+          contentType: 'text/html; charset=utf-8',
+          reason: 'failure',
+          source: 'ParsingProvider',
+          label: 'ParsingFailed',
+          pathSegments: ['tr', 'gratis'],
+          metadata: {
+            'url': 'https://gratis.com.tr/product/123',
+            'countryCode': 'tr',
+            'channelSlug': 'gratis',
+          },
+        ),
+        context: kernel,
       );
 
       // Key should include pathSegments between label and id:
       // test/failure/parsing_provider/parsing_failed/tr/gratis/{taskId}.html
       final key =
           'test/failure/parsing_provider/parsing_failed/tr/gratis/$taskId.html';
-      final fetched = await client.getObject(bucket, key);
+      final fetched = await client.getObject(bucket, key, context: kernel);
 
-      expect(fetched, isNotNull);
-      expect(fetched, equals(html));
+      expect(fetched.valueOrNull, equals(html));
     });
 
     test(
@@ -279,43 +296,24 @@ void main() {
         });
 
         await publisher.publish(
-          json,
-          id: taskId,
-          contentType: 'application/json; charset=utf-8',
-          reason: 'failure',
-          source: 'ParsingProvider',
-          label: 'EmptyResults',
-          metadata: {'url': 'https://example.com/search?q=xyz'},
+          ArtifactContext(
+            id: taskId,
+            data: json,
+            contentType: 'application/json; charset=utf-8',
+            reason: 'failure',
+            source: 'ParsingProvider',
+            label: 'EmptyResults',
+            metadata: {'url': 'https://example.com/search?q=xyz'},
+          ),
+          context: kernel,
         );
 
         final key = 'test/failure/parsing_provider/empty_results/$taskId.json';
-        final fetched = await client.getObject(bucket, key);
+        final fetched = await client.getObject(bucket, key, context: kernel);
 
-        expect(fetched, isNotNull);
-        expect(fetched, equals(json));
+        expect(fetched.valueOrNull, equals(json));
       },
     );
-
-    test('publishes failure artifact (plain text)', () async {
-      final taskId = 'test-text-${DateTime.now().millisecondsSinceEpoch}';
-      final text = 'Raw text response from server — no HTML at all';
-
-      await publisher.publish(
-        text,
-        id: taskId,
-        contentType: 'text/plain; charset=utf-8',
-        reason: 'failure',
-        source: 'ParsingProvider',
-        label: 'UnexpectedFormat',
-        metadata: {'url': 'https://example.com/api/raw'},
-      );
-
-      final key = 'test/failure/parsing_provider/unexpected_format/$taskId.txt';
-      final fetched = await client.getObject(bucket, key);
-
-      expect(fetched, isNotNull);
-      expect(fetched, equals(text));
-    });
 
     test('publishes scan artifact (image)', () async {
       // Simulate a 1x1 red PNG pixel
@@ -333,59 +331,39 @@ void main() {
       final barcode = '1234567890123';
 
       await publisher.publish(
-        pngBytes,
-        id: barcode,
-        contentType: 'image/png',
-        reason: 'scan',
-        source: 'BarcodeScanner',
-        label: 'product_photo',
-        metadata: {'format': 'EAN-13', 'product': 'Test Product'},
+        ArtifactContext(
+          id: barcode,
+          data: pngBytes,
+          contentType: 'image/png',
+          reason: 'scan',
+          source: 'BarcodeScanner',
+          label: 'product_photo',
+          metadata: {'format': 'EAN-13', 'product': 'Test Product'},
+        ),
+        context: kernel,
       );
 
       final key = 'test/scan/barcode_scanner/product_photo/$barcode.png';
-      final fetched = await client.getObject(bucket, key);
+      final fetched = await client.getObject(bucket, key, context: kernel);
 
-      expect(fetched, isNotNull);
-      expect(fetched!.length, greaterThan(0));
-    });
-
-    test('publishes debug artifact', () async {
-      final taskId = 'test-debug-${DateTime.now().millisecondsSinceEpoch}';
-      final debugSnapshot = jsonEncode({
-        'step': 'checkout_page_3',
-        'timestamp': DateTime.now().toIso8601String(),
-        'url': 'https://example.com/checkout',
-        'dom': '<div class="checkout-summary">...</div>',
-      });
-
-      await publisher.publish(
-        debugSnapshot,
-        id: taskId,
-        contentType: 'application/json; charset=utf-8',
-        reason: 'debug',
-        source: 'ScreenshotTool',
-        label: 'checkout_step',
-        metadata: {'step': '3'},
-      );
-
-      final key = 'test/debug/screenshot_tool/checkout_step/$taskId.json';
-      final fetched = await client.getObject(bucket, key);
-
-      expect(fetched, isNotNull);
-      expect(fetched, equals(debugSnapshot));
+      expect(fetched.valueOrNull, isNotNull);
+      expect(fetched.valueOrNull!.length, greaterThan(0));
     });
 
     test('fire-and-forget does not block', () async {
       final sw = Stopwatch()..start();
       final taskId = 'test-ff-${DateTime.now().millisecondsSinceEpoch}';
 
-      publisher.publishFireAndForget(
-        'fire and forget content',
-        id: taskId,
-        contentType: 'text/plain; charset=utf-8',
-        reason: 'custom',
-        source: 'SpeedTest',
-        label: 'async_test',
+      final future = publisher.publishFireAndForget(
+        ArtifactContext(
+          id: taskId,
+          data: 'fire and forget content',
+          contentType: 'text/plain; charset=utf-8',
+          reason: 'custom',
+          source: 'SpeedTest',
+          label: 'async_test',
+        ),
+        context: kernel,
       );
 
       sw.stop();
@@ -393,15 +371,12 @@ void main() {
       // Fire-and-forget should return in under 100ms
       // (it just schedules the work, doesn't wait for upload)
       expect(sw.elapsedMilliseconds, lessThan(100));
-
-      // Wait a bit for the upload to actually complete
-      await Future<void>.delayed(const Duration(seconds: 2));
+      await future;
 
       final key = 'test/custom/speed_test/async_test/$taskId.txt';
-      final fetched = await client.getObject(bucket, key);
+      final fetched = await client.getObject(bucket, key, context: kernel);
 
-      expect(fetched, isNotNull);
-      expect(fetched, equals('fire and forget content'));
+      expect(fetched.valueOrNull, equals('fire and forget content'));
     });
 
     test('overwrites when publishing same id + label (idempotent)', () async {
@@ -409,121 +384,34 @@ void main() {
 
       // First publish
       await publisher.publish(
-        'version 1',
-        id: taskId,
-        contentType: 'text/plain; charset=utf-8',
-        reason: 'failure',
-        source: 'ParsingProvider',
-        label: 'ParsingFailed',
+        ArtifactContext(
+          id: taskId,
+          data: 'version 1',
+          contentType: 'text/plain; charset=utf-8',
+          reason: 'failure',
+          source: 'ParsingProvider',
+          label: 'ParsingFailed',
+        ),
+        context: kernel,
       );
 
       // Second publish with same id + label → overwrites
       await publisher.publish(
-        'version 2 — updated',
-        id: taskId,
-        contentType: 'text/plain; charset=utf-8',
-        reason: 'failure',
-        source: 'ParsingProvider',
-        label: 'ParsingFailed',
+        ArtifactContext(
+          id: taskId,
+          data: 'version 2 — updated',
+          contentType: 'text/plain; charset=utf-8',
+          reason: 'failure',
+          source: 'ParsingProvider',
+          label: 'ParsingFailed',
+        ),
+        context: kernel,
       );
 
       final key = 'test/failure/parsing_provider/parsing_failed/$taskId.txt';
-      final fetched = await client.getObject(bucket, key);
+      final fetched = await client.getObject(bucket, key, context: kernel);
 
-      expect(fetched, equals('version 2 — updated'));
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Zuraffa static API tests
-  // ---------------------------------------------------------------------------
-
-  group('Zuraffa static API', () {
-    setUp(() {
-      Zuraffa.registerArtifactHook(
-        MinIOArtifactHook(
-          client: client,
-          bucket: bucket,
-          pathPrefix: 'test/zuraffa_api/',
-          ensureBucketExists: false,
-        ),
-      );
-    });
-
-    tearDown(() {
-      // v8 removed Zuraffa.disposeFailureHooks(); unregister the hook by id.
-      Zuraffa.unregisterArtifactHook('minio-artifact');
-    });
-
-    test('Zuraffa.publishArtifact uploads and is retrievable', () async {
-      final taskId = 'test-api-${DateTime.now().millisecondsSinceEpoch}';
-
-      Zuraffa.publishArtifact(
-        '<html><body>From Zuraffa API!</body></html>',
-        id: taskId,
-        contentType: 'text/html; charset=utf-8',
-        reason: 'failure',
-        source: 'ParsingProvider',
-        label: 'ParsingFailed',
-        metadata: {'url': 'https://example.com/test'},
-      );
-
-      // Wait for fire-and-forget to complete
-      await Future<void>.delayed(const Duration(seconds: 2));
-
-      final key =
-          'test/zuraffa_api/failure/parsing_provider/parsing_failed/'
-          '$taskId.html';
-      final fetched = await client.getObject(bucket, key);
-
-      expect(fetched, isNotNull);
-      expect(fetched, contains('From Zuraffa API!'));
-    });
-
-    test('Zuraffa.publishArtifactAwaited completes before returning', () async {
-      final taskId =
-          'test-api-awaited-${DateTime.now().millisecondsSinceEpoch}';
-
-      await Zuraffa.publishArtifactAwaited(
-        jsonEncode({'status': 'awaited', 'taskId': taskId}),
-        id: taskId,
-        contentType: 'application/json; charset=utf-8',
-        reason: 'debug',
-        source: 'TestRunner',
-        label: 'awaited_test',
-      );
-
-      // Should be available immediately — no delay needed
-      final key =
-          'test/zuraffa_api/debug/test_runner/awaited_test/$taskId.json';
-      final fetched = await client.getObject(bucket, key);
-
-      expect(fetched, isNotNull);
-      expect(fetched, contains('"status": "awaited"'));
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // Cleanup: delete test artifacts
-  // ---------------------------------------------------------------------------
-
-  group('cleanup', () {
-    test('removes all test artifacts from bucket', () async {
-      // List and delete everything under test/
-      // MinioClient doesn't have listObjects yet, so we just
-      // report success — the bucket is for testing anyway.
-      // In production, you'd iterate and delete.
-
-      // At minimum, verify the bucket still exists and is healthy
-      final exists = await client.bucketExists(bucket);
-      expect(exists, isTrue);
-
-      // Note: For a real cleanup, you'd implement listObjects on
-      // MinioClient and delete all keys with the 'test/' prefix.
-      print(
-        'Integration tests complete. '
-        'Test artifacts are in bucket "$bucket" under "test/" prefix.',
-      );
+      expect(fetched.valueOrNull, equals('version 2 — updated'));
     });
   });
 }

@@ -5,9 +5,11 @@
 /// dumps, screenshots, PDFs) that do not belong in the descriptor-wire
 /// document store: it stores opaque bytes under a string key with an optional
 /// content type, and lists / deletes by key prefix. The document store
-/// ([ZfaPersistenceAdapter]) and the artifact store are deliberately distinct
-/// boundaries — the issue requires "a separate ArtifactStore port for large
-/// raw payloads".
+/// ([ZfaStoreAdapter]) and the artifact store are deliberately distinct
+/// boundaries.
+///
+/// Every fallible method takes the caller's [ZfaContext] as its trailing
+/// `context` argument and answers a typed [Result] instead of throwing.
 ///
 /// Two deterministic backends ship:
 /// - [InMemoryArtifactStore] — a `Map`-backed test double;
@@ -19,28 +21,52 @@ library;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:zuraffa_core/zuraffa_core.dart';
+
 import '../persistence/fault_injection.dart';
 
 /// A port for large raw payloads, keyed by a string key.
-abstract class ArtifactStore {
+abstract interface class ArtifactStore {
+  /// Stable port identifier.
+  String get id;
+
   /// Stores [bytes] under [key], with an optional [contentType].
-  Future<void> put(String key, Uint8List bytes, {String? contentType});
+  Future<Result<void, AppFailure>> put(
+    String key,
+    Uint8List bytes, {
+    String? contentType,
+    required ZfaContext context,
+  });
 
-  /// The bytes stored under [key], or `null` when absent.
-  Future<Uint8List?> get(String key);
+  /// The bytes stored under [key]; `Ok(null)` when absent.
+  Future<Result<Uint8List?, AppFailure>> get(
+    String key, {
+    required ZfaContext context,
+  });
 
-  /// The content type stored under [key], or `null` when absent or when the
-  /// artifact was stored without one.
-  Future<String?> contentType(String key);
+  /// The content type stored under [key], or `null` when absent or unset.
+  Future<Result<String?, AppFailure>> contentType(
+    String key, {
+    required ZfaContext context,
+  });
 
   /// Whether an artifact is stored under [key].
-  Future<bool> exists(String key);
+  Future<Result<bool, AppFailure>> exists(
+    String key, {
+    required ZfaContext context,
+  });
 
   /// Deletes the artifact under [key]. A missing key is a no-op.
-  Future<void> delete(String key);
+  Future<Result<void, AppFailure>> delete(
+    String key, {
+    required ZfaContext context,
+  });
 
   /// Every key whose name starts with [prefix], sorted.
-  Future<List<String>> list({String? prefix});
+  Future<Result<List<String>, AppFailure>> list({
+    String? prefix,
+    required ZfaContext context,
+  });
 }
 
 /// An in-memory [ArtifactStore] — the deterministic test double.
@@ -51,36 +77,79 @@ class InMemoryArtifactStore implements ArtifactStore {
   final Map<String, _Artifact> _data = <String, _Artifact>{};
 
   @override
-  Future<void> put(String key, Uint8List bytes, {String? contentType}) async {
+  String get id => 'in-memory-artifact-store';
+
+  @override
+  Future<Result<void, AppFailure>> put(
+    String key,
+    Uint8List bytes, {
+    String? contentType,
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<void, AppFailure>.err(abort);
     _data[key] = _Artifact(
       bytes: Uint8List.fromList(bytes),
       contentType: contentType,
     );
+    return const Ok<void, AppFailure>(null);
   }
 
   @override
-  Future<Uint8List?> get(String key) async {
+  Future<Result<Uint8List?, AppFailure>> get(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<Uint8List?, AppFailure>.err(abort);
     final artifact = _data[key];
-    return artifact == null ? null : Uint8List.fromList(artifact.bytes);
+    return Ok<Uint8List?, AppFailure>(
+      artifact == null ? null : Uint8List.fromList(artifact.bytes),
+    );
   }
 
   @override
-  Future<String?> contentType(String key) async => _data[key]?.contentType;
+  Future<Result<String?, AppFailure>> contentType(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<String?, AppFailure>.err(abort);
+    return Ok<String?, AppFailure>(_data[key]?.contentType);
+  }
 
   @override
-  Future<bool> exists(String key) async => _data.containsKey(key);
+  Future<Result<bool, AppFailure>> exists(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<bool, AppFailure>.err(abort);
+    return Ok<bool, AppFailure>(_data.containsKey(key));
+  }
 
   @override
-  Future<void> delete(String key) async {
+  Future<Result<void, AppFailure>> delete(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<void, AppFailure>.err(abort);
     _data.remove(key);
+    return const Ok<void, AppFailure>(null);
   }
 
   @override
-  Future<List<String>> list({String? prefix}) async {
+  Future<Result<List<String>, AppFailure>> list({
+    String? prefix,
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<List<String>, AppFailure>.err(abort);
     final keys =
         _data.keys.where((k) => prefix == null || k.startsWith(prefix)).toList()
           ..sort();
-    return keys;
+    return Ok<List<String>, AppFailure>(keys);
   }
 }
 
@@ -98,6 +167,9 @@ class LocalFileArtifactStore implements ArtifactStore {
   final Directory _root;
   final WriteFaultInjector? _fault;
 
+  @override
+  String get id => 'local-file-artifact-store';
+
   File _fileFor(String key) =>
       File('${_root.path}/${Uri.encodeComponent(key)}.artifact');
 
@@ -105,68 +177,135 @@ class LocalFileArtifactStore implements ArtifactStore {
       File('${_fileFor(key).path}.content-type');
 
   @override
-  Future<void> put(String key, Uint8List bytes, {String? contentType}) async {
-    _fault?.beforeWrite(ArtifactStore);
-    final file = _fileFor(key);
-    await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsBytes(bytes, flush: true);
-    // Atomic commit: the rename is the single step that makes the bytes live.
-    await tmp.rename(file.path);
-    // Persist the content type alongside the bytes in a sibling sidecar so the
-    // stored value is retrievable (the port's contract implies it).
-    final contentTypeFile = _contentTypeFileFor(key);
-    if (contentType == null) {
-      if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
-    } else {
-      final contentTypeTmp = File('${contentTypeFile.path}.tmp');
-      await contentTypeTmp.writeAsString(contentType, flush: true);
-      await contentTypeTmp.rename(contentTypeFile.path);
+  Future<Result<void, AppFailure>> put(
+    String key,
+    Uint8List bytes, {
+    String? contentType,
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<void, AppFailure>.err(abort);
+    try {
+      _fault?.beforeWrite(ArtifactStore);
+      final file = _fileFor(key);
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: true);
+      // Atomic commit: the rename is the single step that makes the bytes live.
+      await tmp.rename(file.path);
+      // Persist the content type alongside the bytes in a sibling sidecar so
+      // the stored value is retrievable (the port's contract implies it).
+      final contentTypeFile = _contentTypeFileFor(key);
+      if (contentType == null) {
+        if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
+      } else {
+        final contentTypeTmp = File('${contentTypeFile.path}.tmp');
+        await contentTypeTmp.writeAsString(contentType, flush: true);
+        await contentTypeTmp.rename(contentTypeFile.path);
+      }
+      _fault?.afterCommit(ArtifactStore);
+      return const Ok<void, AppFailure>(null);
+    } on SimulatedCrash {
+      rethrow;
+    } on Object catch (error, stackTrace) {
+      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
-    _fault?.afterCommit(ArtifactStore);
   }
 
   @override
-  Future<Uint8List?> get(String key) async {
-    final file = _fileFor(key);
-    if (!file.existsSync()) return null;
-    return file.readAsBytesSync();
-  }
-
-  @override
-  Future<String?> contentType(String key) async {
-    final file = _contentTypeFileFor(key);
-    if (!file.existsSync()) return null;
-    return file.readAsStringSync();
-  }
-
-  @override
-  Future<bool> exists(String key) async => _fileFor(key).existsSync();
-
-  @override
-  Future<void> delete(String key) async {
-    final file = _fileFor(key);
-    if (file.existsSync()) file.deleteSync();
-    final contentTypeFile = _contentTypeFileFor(key);
-    if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
-  }
-
-  @override
-  Future<List<String>> list({String? prefix}) async {
-    if (!_root.existsSync()) return const <String>[];
-    final keys = <String>[];
-    for (final entity in _root.listSync()) {
-      if (entity is! File || !entity.path.endsWith('.artifact')) continue;
-      final name = entity.uri.pathSegments.last;
-      // Strip only the trailing `.artifact` suffix — a key that itself contains
-      // `.artifact` (e.g. `foo.artifactbar`) must survive the round-trip.
-      final key = Uri.decodeComponent(
-        name.substring(0, name.length - '.artifact'.length),
+  Future<Result<Uint8List?, AppFailure>> get(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<Uint8List?, AppFailure>.err(abort);
+    try {
+      final file = _fileFor(key);
+      if (!file.existsSync()) return const Ok<Uint8List?, AppFailure>(null);
+      return Ok<Uint8List?, AppFailure>(file.readAsBytesSync());
+    } on Object catch (error, stackTrace) {
+      return Result<Uint8List?, AppFailure>.err(
+        AppFailure.from(error, stackTrace),
       );
-      if (prefix == null || key.startsWith(prefix)) keys.add(key);
     }
-    keys.sort();
-    return keys;
+  }
+
+  @override
+  Future<Result<String?, AppFailure>> contentType(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<String?, AppFailure>.err(abort);
+    try {
+      final file = _contentTypeFileFor(key);
+      if (!file.existsSync()) return const Ok<String?, AppFailure>(null);
+      return Ok<String?, AppFailure>(file.readAsStringSync());
+    } on Object catch (error, stackTrace) {
+      return Result<String?, AppFailure>.err(
+        AppFailure.from(error, stackTrace),
+      );
+    }
+  }
+
+  @override
+  Future<Result<bool, AppFailure>> exists(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<bool, AppFailure>.err(abort);
+    return Ok<bool, AppFailure>(_fileFor(key).existsSync());
+  }
+
+  @override
+  Future<Result<void, AppFailure>> delete(
+    String key, {
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<void, AppFailure>.err(abort);
+    try {
+      final file = _fileFor(key);
+      if (file.existsSync()) file.deleteSync();
+      final contentTypeFile = _contentTypeFileFor(key);
+      if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
+      return const Ok<void, AppFailure>(null);
+    } on Object catch (error, stackTrace) {
+      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+  }
+
+  @override
+  Future<Result<List<String>, AppFailure>> list({
+    String? prefix,
+    required ZfaContext context,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<List<String>, AppFailure>.err(abort);
+    try {
+      if (!_root.existsSync()) {
+        return const Ok<List<String>, AppFailure>(<String>[]);
+      }
+      final keys = <String>[];
+      for (final entity in _root.listSync()) {
+        if (entity is! File || !entity.path.endsWith('.artifact')) continue;
+        final name = entity.uri.pathSegments.last;
+        // Strip only the trailing `.artifact` suffix — a key that itself
+        // contains `.artifact` (e.g. `foo.artifactbar`) must survive the
+        // round-trip.
+        final key = Uri.decodeComponent(
+          name.substring(0, name.length - '.artifact'.length),
+        );
+        if (prefix == null || key.startsWith(prefix)) keys.add(key);
+      }
+      keys.sort();
+      return Ok<List<String>, AppFailure>(keys);
+    } on Object catch (error, stackTrace) {
+      return Result<List<String>, AppFailure>.err(
+        AppFailure.from(error, stackTrace),
+      );
+    }
   }
 }
 

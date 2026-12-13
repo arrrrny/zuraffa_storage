@@ -5,8 +5,9 @@ library;
 
 import 'dart:async';
 
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
+import 'artifacts/artifact_hook.dart';
 import 'minio_artifact_hook.dart';
 import 'minio_client.dart';
 
@@ -69,10 +70,12 @@ class MinIOUploadHook extends ArtifactHook {
   int get priority => _delegate.priority;
 
   @override
-  bool shouldPublish(ArtifactContext context) =>
-      _delegate.shouldPublish(context);
+  bool shouldPublish(ArtifactContext artifact) =>
+      _delegate.shouldPublish(artifact);
 
   @override
-  Future<void> onPublish(ArtifactContext context) =>
-      _delegate.onPublish(context);
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) => _delegate.onPublish(artifact, context: context);
 }

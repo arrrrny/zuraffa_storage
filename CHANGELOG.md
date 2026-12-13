@@ -1,3 +1,32 @@
+## 8.0.0-dev.33 - 2026-12-13
+
+v8 kernel migration (issue #6): `zuraffa_storage` moves off `package:zuraffa`
+and `get_it` onto `zuraffa_core` and `zorphy` 3.7.0, and exposes its capability
+as a `ZfaModule`.
+
+- `StorageModule implements ZfaModule` (`id`, `dependsOn`,
+  `registerDescriptors`, `configure`, `start`, `stop`) composes the package's
+  capability ports by constructor injection: `ArtifactStore`,
+  `ArtifactPublisher`, `ObjectStoragePort` and the durable store adapters.
+  There is no service locator and no `GetIt` registration.
+- `DurableDocumentAdapter<T> implements ZfaStoreAdapter<T>` bridges the
+  in-memory / local-file backends into the v8 durable store, keeping the
+  injected clock, per-type TTL and retention, schema migrations and
+  deterministic fault injection; `ZfaCacheReader` sits on its retained-read
+  seam for fresh / stale-while-revalidate / offline reads.
+- `MinioClient implements ObjectStoragePort`: every operation takes a
+  `ZfaContext` and answers `Result<T, AppFailure>` with S3-aware mapping
+  (`NetworkFailure.reason` / `vendorCode`, `PolicyDeniedFailure`,
+  `UnauthenticatedFailure`, `NotFoundFailure`, `TimeoutFailure`).
+- `ArtifactStore` and its backends answer `Result` with a trailing
+  `ZfaContext`; the artifact hook / publisher capability now lives in this
+  package because v8 removed it from the framework.
+- Zorphy documents regenerated with zorphy 3.7.0; they use
+  `part '*.zorphy.dart'` only, never `*.g.dart`.
+- Dependencies: `zuraffa_core: ^8.0.0-dev.33` and `zorphy_annotation:
+  ^3.7.0`; `zuraffa`, `get_it`, `provider` and `flutter_test` are gone from
+  the production graph.
+
 ## 8.0.0-dev.2 - 2026-12-04
 
 Fleet mono-version alignment to `8.0.0-dev.2`; first published v8 release of
