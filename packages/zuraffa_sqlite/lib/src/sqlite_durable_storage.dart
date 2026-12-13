@@ -89,7 +89,7 @@ final class SqliteDurableStorage
     } on Object {
       // A refused open must not leak the lock or the database handle: both were
       // acquired above, and the caller has no object to close.
-      db?.dispose();
+      db?.close();
       await lockHandle.close();
       if (await lockFile.exists()) {
         await lockFile.delete();
@@ -116,7 +116,7 @@ final class SqliteDurableStorage
     if (_closed) return;
     _closed = true;
     if (_ownsDatabase) {
-      _db.dispose();
+      _db.close();
     }
     final handle = _lockHandle;
     if (handle != null) {

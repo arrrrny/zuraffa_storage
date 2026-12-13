@@ -34,7 +34,7 @@ void main() {
   group('SqliteDurableStorage (in-memory)', () {
     Future<Database> createBackingStore() async {
       final db = sqlite3.openInMemory();
-      addTearDown(db.dispose);
+      addTearDown(db.close);
       return db;
     }
 
@@ -164,7 +164,7 @@ void main() {
   group('SqliteStoreAdapter (in-memory)', () {
     SqliteStoreAdapter<Product> createAdapter() {
       final db = sqlite3.openInMemory();
-      addTearDown(db.dispose);
+      addTearDown(db.close);
       return SqliteStoreAdapter<Product>(
         newStore(),
         Product.descriptor,
@@ -185,7 +185,7 @@ void main() {
     SqliteStoreAdapter<Product> createAdapter() {
       final db = sqlite3.open(nextPath('store'));
       db.execute('PRAGMA journal_mode = WAL;');
-      addTearDown(db.dispose);
+      addTearDown(db.close);
       return SqliteStoreAdapter<Product>(
         newStore(),
         Product.descriptor,
