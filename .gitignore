@@ -1,6 +1,9 @@
 # Local Dart tool state: the repo tracks the RESOLVED root package_config on
-# purpose, but build/test scratch (root and workspace members) is regenerable.
-.dart_tool/
+# purpose, but build/test scratch is regenerable and must not be committed.
+.dart_tool/build/
+.dart_tool/dartdev/
+.dart_tool/pub/workspace_ref.json
+packages/**/.dart_tool/
 
 # Sibling checkout some CI steps clone for a dependency override.
 zuraffa-core/
