@@ -37,3 +37,18 @@ jobs:
 
       - name: Test
         run: dart test
+
+      # packages/zuraffa_sqlite is a workspace member: one `dart pub get` at
+      # the root resolved it, so only the native SQLite runtime is missing.
+      - name: Install SQLite
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Verify package formatting
+        run: dart format --output=none --set-exit-if-changed packages/zuraffa_sqlite
+
+      - name: Analyze package
+        run: dart analyze --fatal-infos packages/zuraffa_sqlite
+
+      - name: Test package
+        working-directory: packages/zuraffa_sqlite
+        run: dart test -j 2

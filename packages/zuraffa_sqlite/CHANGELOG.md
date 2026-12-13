@@ -1,0 +1,7 @@
+## 8.0.0-dev.37
+
+- Initial extraction of the native SQLite durable adapters from `package:zuraffa`
+  into `packages/zuraffa_sqlite` (issue #8): `SqliteDurableStorage` (WAL journal,
+  sync outbox, idempotency and durable task storage), `SqliteStoreAdapter` with
+  its `SqliteStoreRows` driver, and the `ZuraffaSqliteModule` that registers the
+  adapters on `ZfaBootstrapBuilder` and closes the database handle in `stop()`.
