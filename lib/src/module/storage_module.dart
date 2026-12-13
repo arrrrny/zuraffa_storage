@@ -31,7 +31,7 @@ import '../minio_client.dart';
 /// [StorageModule.configure]: it answers only for the errors it owns (filesystem
 /// and transport) and `null` for the rest, so the kernel's default
 /// classification still applies to everything else. It never throws.
-AppFailure? classifyStorageFailure(Object error, StackTrace stackTrace) {
+AppFailure? classifyStorageFailure(Object error, StackTrace? stackTrace) {
   if (error is AppFailure) return error;
   return switch (error) {
     TimeoutException() => AppFailure.timeout(message: '$error'),

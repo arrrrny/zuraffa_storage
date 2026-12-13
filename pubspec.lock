@@ -273,6 +273,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.12.0"
+  lints:
+    dependency: transitive
+    description:
+      name: lints
+      sha256: "12f842a479589fea194fe5c5a3095abc7be0c1f2ddfa9a0e76aed1dbd26a87df"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.1.0"
   logging:
     dependency: "direct main"
     description:
@@ -425,6 +433,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.10.2"
+  sqlite3:
+    dependency: transitive
+    description:
+      name: sqlite3
+      sha256: "3145bd74dcdb4fd6f5c6dda4d4e4490a8087d7f286a14dee5d37087290f0f8a2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.9.4"
   stack_trace:
     dependency: transitive
     description:
@@ -565,26 +581,26 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: e9fbf65468c0f5506d3093d7bf12e6196fcaccbe5b63409654e6a4f74fd38881
+      sha256: "13c6105c458080845b104c73e0bc68ba076b1cb8861eaa8101cc5d19570144d0"
       url: "https://pub.dev"
     source: hosted
-    version: "3.7.0"
+    version: "3.8.1"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "48938118ad1eb679f15b1d7f7add4a436070db935600d9226f06c626aa932904"
+      sha256: "045e73b37d9bb2ff13f33beb95f104b41b9d4d91efccc01cd756ee7dd3225227"
       url: "https://pub.dev"
     source: hosted
-    version: "3.7.0"
+    version: "3.8.1"
   zuraffa_core:
     dependency: "direct main"
     description:
       name: zuraffa_core
-      sha256: "861ee35cf625b140d2f2b5417dea03fb988db287172e379052dd757e34416923"
+      sha256: "0b137af4f9f195312dd801271767d71bc9abf5b6c7e567fbd42ff88c43b1bef2"
       url: "https://pub.dev"
     source: hosted
-    version: "8.0.0-dev.35"
+    version: "8.0.0-dev.37"
   zuraffa_minio:
     dependency: "direct main"
     description:
