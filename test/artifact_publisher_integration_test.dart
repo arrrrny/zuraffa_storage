@@ -196,6 +196,9 @@ void main() {
       expect(deleted.isOk, isTrue);
 
       final fetched = await client.getObject(bucket, testKey, context: kernel);
+      // Assert the contract's Ok(null), not just a null value: an
+      // Err(NotFoundFailure) also has a null valueOrNull.
+      expect(fetched.isOk, isTrue);
       expect(fetched.valueOrNull, isNull);
     });
   });

@@ -14,9 +14,11 @@ import 'package:zuraffa_minio/minio.dart' as official;
 /// `context` argument (the `ZFA006` context-last convention) and answers a
 /// typed [Result] instead of throwing: transport errors become
 /// [NetworkFailure] (`reason` + `vendorCode`), deadlines become
-/// [TimeoutFailure], an S3 403 becomes [PolicyDeniedFailure], an S3 401 or a
-/// missing-key error becomes [UnauthenticatedFailure], and an S3 404 becomes
-/// [NotFoundFailure].
+/// [TimeoutFailure], an S3 403 `AccessDenied` becomes [PolicyDeniedFailure],
+/// invalid credentials (an S3 401, `InvalidAccessKeyId` or
+/// `SignatureDoesNotMatch`) become [UnauthenticatedFailure], and an S3 404
+/// becomes [NotFoundFailure]. [getObject] and [statObject] answer `Ok(null)`
+/// for a missing object instead of an error.
 abstract interface class ObjectStoragePort {
   /// Stable port identifier.
   String get id;
@@ -179,7 +181,7 @@ class MinioClient implements ObjectStoragePort {
       context.throwIfCancelled();
       return Result<T, AppFailure>.ok(value);
     } on Object catch (error, stackTrace) {
-      final failure = _mapFailure(error, stackTrace, operation);
+      final failure = mapFailure(error, stackTrace, operation);
       _logger.warning('$operation failed: ${failure.message}');
       return Result<T, AppFailure>.err(failure);
     }
@@ -187,12 +189,16 @@ class MinioClient implements ObjectStoragePort {
 
   /// Maps a raw error onto the v8 failure vocabulary.
   ///
+  /// Public for tests: the mapping is a pure function and the S3 error
+  /// shapes it distinguishes are only constructible from outside the
+  /// library.
+  ///
   /// The S3 error code (and HTTP status) is what distinguishes an auth
   /// problem from a permission problem from a missing object; the transport
   /// error type names the network reason. The vendor's own code travels in
   /// [NetworkFailure.vendorCode] so a caller can branch without parsing a
   /// message.
-  static AppFailure _mapFailure(
+  static AppFailure mapFailure(
     Object error,
     StackTrace stackTrace,
     String operation,
@@ -217,13 +223,16 @@ class MinioClient implements ObjectStoragePort {
       final vendorCode = error.error?.code;
       final statusCode = error.response?.statusCode;
       final message = '$operation: ${error.error?.message ?? error.message}';
-      if (vendorCode == 'AccessDenied' || statusCode == 403) {
-        return AppFailure.policyDenied(message: message, code: vendorCode);
-      }
+      // Check the credential codes BEFORE the status fallbacks: S3/MinIO
+      // answer `InvalidAccessKeyId` and `SignatureDoesNotMatch` with HTTP
+      // 403, so a 403-first branch would swallow them as policy denials.
       if (vendorCode == 'InvalidAccessKeyId' ||
           vendorCode == 'SignatureDoesNotMatch' ||
           statusCode == 401) {
         return AppFailure.unauthenticated(message: message, provider: 'minio');
+      }
+      if (vendorCode == 'AccessDenied' || statusCode == 403) {
+        return AppFailure.policyDenied(message: message, code: vendorCode);
       }
       if (vendorCode == 'NoSuchKey' ||
           vendorCode == 'NoSuchBucket' ||
@@ -321,6 +330,13 @@ class MinioClient implements ObjectStoragePort {
     if (created case Ok()) return const Ok<void, AppFailure>(null);
     final exists = await bucketExists(bucket, context: context);
     if (exists case Ok(value: true)) return const Ok<void, AppFailure>(null);
+    // The existence probe often carries the more informative failure (e.g.
+    // an auth error); fall back to the create failure only when it answered
+    // a plain `false`.
+    final existsFailure = exists.errorOrNull;
+    if (existsFailure != null) {
+      return Result<void, AppFailure>.err(existsFailure);
+    }
     return Result<void, AppFailure>.err(created.errorOrNull!);
   }
 
@@ -407,10 +423,15 @@ class MinioClient implements ObjectStoragePort {
       context: context,
       operation: 'getObject($bucket/$key)',
       body: () async {
-        final stream = await _delegate.getObject(bucket, key);
         final bytesBuilder = BytesBuilder(copy: false);
-        await for (final chunk in stream) {
-          bytesBuilder.add(chunk);
+        try {
+          final stream = await _delegate.getObject(bucket, key);
+          await for (final chunk in stream) {
+            bytesBuilder.add(chunk);
+          }
+        } on official.MinioS3Error catch (error) {
+          if (isMissingObject(error)) return null;
+          rethrow;
         }
         return utf8.decode(bytesBuilder.takeBytes());
       },
@@ -495,15 +516,20 @@ class MinioClient implements ObjectStoragePort {
       context: context,
       operation: 'statObject($bucket/$key)',
       body: () async {
-        final stat = await _delegate.statObject(bucket, key);
-        return ObjectStat(
-          etag: stat.etag ?? '',
-          size: stat.size ?? 0,
-          lastModified: stat.lastModified,
-          metadata:
-              stat.metaData?.map((k, v) => MapEntry(k, v ?? '')) ??
-              <String, String>{},
-        );
+        try {
+          final stat = await _delegate.statObject(bucket, key);
+          return ObjectStat(
+            etag: stat.etag ?? '',
+            size: stat.size ?? 0,
+            lastModified: stat.lastModified,
+            metadata:
+                stat.metaData?.map((k, v) => MapEntry(k, v ?? '')) ??
+                <String, String>{},
+          );
+        } on official.MinioS3Error catch (error) {
+          if (isMissingObject(error)) return null;
+          rethrow;
+        }
       },
     );
   }
@@ -603,6 +629,17 @@ class MinioClient implements ObjectStoragePort {
   /// lifecycle. Kept so a host can release the port uniformly.
   @override
   void close() {}
+
+  /// Whether [error] is the S3 "no such object" answer.
+  ///
+  /// `GET` answers `NoSuchKey` with a 404; a `HEAD` (`statObject`) has no
+  /// body to carry a code, so the status is the only signal there.
+  ///
+  /// Public for tests, alongside [mapFailure].
+  static bool isMissingObject(official.MinioS3Error error) {
+    return error.error?.code == 'NoSuchKey' ||
+        error.response?.statusCode == 404;
+  }
 
   static const int _maxHeaderValueLength = 512;
   static const int _headerPreviewLength = 200;

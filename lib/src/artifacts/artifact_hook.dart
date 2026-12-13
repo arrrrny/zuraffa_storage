@@ -162,9 +162,11 @@ class ArtifactPublisher {
   }) async {
     AppFailure? firstFailure;
     for (final hook in hooks) {
-      if (!hook.shouldPublish(artifact)) continue;
       Result<void, AppFailure> result;
       try {
+        // shouldPublish runs inside the guard too: a hook that throws there
+        // must not abort dispatch for the other hooks.
+        if (!hook.shouldPublish(artifact)) continue;
         result = await hook.onPublish(artifact, context: context);
       } on Object catch (error, stackTrace) {
         // One misbehaving hook never blocks another: its throw becomes a

@@ -435,6 +435,71 @@ void main() {
     });
   });
 
+  group('durable read / load consistency (review findings)', () {
+    test('read decodes the durable record before load() hydrates', () async {
+      final dir = await Directory.systemTemp.createTemp('zfa_store_2_');
+      final policy = ZfaPersistencePolicy(clock: _Clock().now);
+      final writer = _listingAdapter(
+        backend: LocalFileZfaPersistenceAdapter(
+          directory: dir.path,
+          policy: policy,
+        ),
+        policy: policy,
+      );
+      await writer.upsert(
+        Listing.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          title: 'Durable',
+          updatedAt: 0,
+        ),
+      );
+
+      // A fresh adapter over the same directory: its mirror is empty until
+      // load() runs, but read() must still answer the durable record.
+      final reader = _listingAdapter(
+        backend: LocalFileZfaPersistenceAdapter(
+          directory: dir.path,
+          policy: policy,
+        ),
+        policy: policy,
+      );
+      final read = await reader.read('a/1');
+      expect(read.isOk, isTrue);
+      expect(read.valueOrNull?.title, 'Durable');
+      expect(reader.query().all(), isEmpty);
+
+      await dir.delete(recursive: true);
+    });
+
+    test(
+      'load() drops TTL-expired records so query() never serves them',
+      () async {
+        final clock = _Clock();
+        final policy = ZfaPersistencePolicy(
+          clock: clock.now,
+          ttls: {PriceSnapshot: const Duration(minutes: 15)},
+        );
+        final backend = InMemoryZfaPersistenceAdapter(policy: policy);
+        final writer = _priceAdapter(backend: backend, policy: policy);
+        await writer.upsert(
+          PriceSnapshot.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            priceCents: 100,
+            capturedAt: 0,
+          ),
+        );
+        clock.advance(const Duration(minutes: 16));
+
+        final restarted = _priceAdapter(backend: backend, policy: policy);
+        final loaded = await restarted.load();
+        expect(loaded.valueOrNull, isEmpty);
+        expect(restarted.query().all(), isEmpty);
+      },
+    );
+  });
+
   group('schema migrations', () {
     test('an older stored envelope is upgraded on read', () async {
       final dir = await Directory.systemTemp.createTemp('zfa_store_2_');

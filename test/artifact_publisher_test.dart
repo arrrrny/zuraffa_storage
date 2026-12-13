@@ -65,6 +65,24 @@ class ThrowingHook extends ArtifactHook {
   }
 }
 
+class ThrowingShouldPublishHook extends ArtifactHook {
+  @override
+  String get id => 'test-throwing-should-publish';
+
+  @override
+  bool shouldPublish(ArtifactContext artifact) {
+    throw Exception('shouldPublish exploded');
+  }
+
+  @override
+  Future<Result<void, AppFailure>> onPublish(
+    ArtifactContext artifact, {
+    required ZfaContext context,
+  }) async {
+    fail('Should not be called');
+  }
+}
+
 /// A fake [MinioClient] that captures calls without connecting to any server.
 ///
 /// Extends [MinioClient] using a dummy endpoint that satisfies the parent
@@ -315,6 +333,24 @@ void main() {
         context: kernel,
       );
 
+      expect(hook.callCount, 1);
+      expect(result.isErr, isTrue);
+    });
+
+    test('a throwing shouldPublish does not abort dispatch', () async {
+      publisher.register(ThrowingShouldPublishHook());
+
+      final result = await publisher.publish(
+        ArtifactContext(
+          id: 'test',
+          data: 'x',
+          contentType: 'text/plain',
+          reason: 'debug',
+        ),
+        context: kernel,
+      );
+
+      // The other hook still ran and the throw became a typed failure.
       expect(hook.callCount, 1);
       expect(result.isErr, isTrue);
     });

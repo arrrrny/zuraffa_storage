@@ -101,7 +101,15 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
       if (_isPastTtl(retained.storedAt)) {
         return Ok<T?, AppFailure>(null);
       }
-      return Ok<T?, AppFailure>(_store.read<T>(_descriptor, key));
+      // Decode the durable record, not the mirror: the mirror is only
+      // hydrated by load/upsert/persistEntity/patch/batch, so a fresh adapter
+      // over an existing backend would answer null for a durable record.
+      switch (_store.decode<T>(_descriptor, retained.wire)) {
+        case Ok(:final value):
+          return Ok<T?, AppFailure>(value);
+        case Err(:final failure):
+          return Result<T?, AppFailure>.err(failure);
+      }
     } on Object catch (error, stackTrace) {
       return Result<T?, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
@@ -244,6 +252,9 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
       final rows = _backend.readAllRaw(T).toList();
       final decoded = <T>[];
       for (final retained in rows) {
+        // TTL is the adapter's filter, not the backend's: readAllRaw ignores
+        // it, and load() is documented as the async face of readAll().
+        if (_isPastTtl(retained.storedAt)) continue;
         final result = _store.decode<T>(
           _descriptor,
           retained.wire,
