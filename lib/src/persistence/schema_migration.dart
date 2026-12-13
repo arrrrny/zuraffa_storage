@@ -10,8 +10,9 @@
 library;
 
 /// Upgrades a stored document wire map from one schema version to the next.
-typedef DocumentMigration =
-    Map<String, Object?> Function(Map<String, Object?> document);
+typedef DocumentMigration = Map<String, Object?> Function(
+  Map<String, Object?> document,
+);
 
 /// One version-to-version migration step.
 class SchemaMigration {
