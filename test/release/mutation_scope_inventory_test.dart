@@ -52,6 +52,17 @@ Map<String, int> weightsTable(String text) {
   return rows;
 }
 
+/// Each `<exclude><regex>` paired with the proof comment that precedes it.
+///
+/// An exclude is global to the scope, so a pattern is only honest while it is
+/// unique to the file its proof names: two proofs cannot carry the same
+/// pattern, and a pattern cannot outlive the file it was written for.
+List<(String proof, String pattern)> exclusionProofs(String manifestXml) =>
+    RegExp(
+      r'<!--(.*?)-->\s*<regex pattern="([^"]+)"',
+      dotAll: true,
+    ).allMatches(manifestXml).map((m) => (m.group(1)!, m.group(2)!)).toList();
+
 void main() {
   final manifest = File('mutation-scope.xml').readAsStringSync();
   final scoped = scopedTargets(manifest);
@@ -110,5 +121,33 @@ void main() {
     );
     expect(weights.keys.toSet(), scoped);
     expect(weights.values.where((mass) => mass < 0), isEmpty);
+  });
+
+  group('exclusion proofs', () {
+    final proofs = exclusionProofs(manifest);
+    final basenames = scoped.map((path) => path.split('/').last).toSet();
+
+    test('every exclusion pattern is unique', () {
+      final patterns = proofs.map((proof) => proof.$2).toList();
+      expect(
+        patterns.toSet(),
+        hasLength(patterns.length),
+        reason:
+            'an exclude is global to the scope: a pattern shared by two proofs '
+            'silences a token in files only one of them reasoned about',
+      );
+    });
+
+    test('every exclusion proof names a scoped file', () {
+      for (final (proof, pattern) in proofs) {
+        expect(
+          basenames.where(proof.contains),
+          isNotEmpty,
+          reason:
+              'the exclusion of `$pattern` must name the file it exempts, so '
+              'a stale proof is visible when that file leaves the scope',
+        );
+      }
+    });
   });
 }

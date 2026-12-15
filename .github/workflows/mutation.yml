@@ -31,6 +31,8 @@ permissions:
   contents: read
 
 env:
+  # The ONE definition of the shard partition: the matrix below is derived from
+  # it, so a bump here reshapes the shards and the aggregate together.
   SHARD_COUNT: 6
 
 jobs:
@@ -39,6 +41,7 @@ jobs:
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
       base: ${{ steps.scope.outputs.base }}
+      shards: ${{ steps.shards.outputs.list }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -51,6 +54,15 @@ jobs:
       - name: Install dependencies
         timeout-minutes: 10
         run: dart pub get
+      - id: shards
+        name: Shard partition
+        run: |
+          set -euo pipefail
+          list=""
+          for ((i = 0; i < SHARD_COUNT; i++)); do
+            list+="${list:+,}$i"
+          done
+          echo "list=[$list]" >> "$GITHUB_OUTPUT"
       - id: scope
         name: Does the diff change anything the sweep judges?
         run: |
@@ -92,7 +104,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        # Derived from SHARD_COUNT (the only definition of the partition).
+        shard: ${{ fromJSON(needs.mutation_scope.outputs.shards) }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

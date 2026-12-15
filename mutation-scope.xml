@@ -10,6 +10,14 @@
   are emitted by the `zorphy` builder, so a survivor there is a generator
   defect, not a package defect. They are covered instead by the tests that
   exercise the documents they describe.
+
+  An `<exclude><regex>` is GLOBAL to the whole scope: it silences the matching
+  token in every file, not just the one its proof cites. So a pattern MUST be
+  unique to that file: the proof comment above it names the file, and
+  `test/release/mutation_scope_inventory_test.dart` enforces both (every
+  pattern distinct, every proof naming a scoped file). A token that could
+  match in a second file must be narrowed until it cannot, never left broad
+  enough to exempt a file nobody proved.
 -->
 <mutations version="1.2">
   <files>

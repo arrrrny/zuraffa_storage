@@ -5,6 +5,7 @@
 // the endpoint.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -327,6 +328,41 @@ void main() {
       );
       expect(only().headers['content-type'], 'application/octet-stream');
     });
+
+    test('the payload bytes are forwarded', () async {
+      await _onServer(
+        server,
+        () => _client().putObject(
+          bucket: 'bucket',
+          key: 'key',
+          data: 'payload',
+          context: kernel,
+        ),
+      );
+      expect(only().body, utf8.encode('payload'));
+    });
+
+    test(
+      'an abrupt close is a network failure carrying the transport error',
+      () async {
+        server.abrupt = true;
+        final result = await _onServer(
+          server,
+          () => _client().putObject(
+            bucket: 'bucket',
+            key: 'key',
+            data: 'x',
+            context: kernel,
+          ),
+        );
+        final failure = result.errorOrNull!;
+        expect(failure, isA<NetworkFailure>());
+        // The delegate wraps the closed socket in a ClientException; the point
+        // of the pin is that the abrupt path is exercised and its message is
+        // kept, not swallowed into a generic failure.
+        expect(failure.message, contains('Connection closed'));
+      },
+    );
 
     test('an explicit content type is sent', () async {
       await _onServer(
