@@ -80,6 +80,41 @@ dart analyze
 dart test -j 2
 ```
 
+### Mutation gate
+
+The hand-written sources under `lib/` are held to a **100% mutation** gate:
+every mutant `mutation_test` generates must be killed by the suite. The model
+lives in the shared `zuraffa_mutation_gate` package; this repository owns only
+its configuration:
+
+- `mutation-scope.xml` — the swept files (the hand-written half of `lib/`;
+  generated `*.zorphy.dart` parts are out of scope and covered by the suite)
+  and the per-mutant test command.
+- `mutation-weights.txt` — the measured mutant mass per file, used to balance
+  shards. Regenerate it when the scope changes:
+  `./scripts/mutation_gate.sh --measure-weights mutation-weights.txt --out mutation-out`
+- `scripts/mutation_gate.sh` — the adapter over `zuraffa_mutation_gate`
+  (`--run`, `--shard`, `--report`, `--emit-shard-config`, `--emit-changed-config`,
+  `--measure-weights`, `--aggregate-shards`).
+
+Sweep and grade the whole scope locally:
+
+```bash
+./scripts/mutation_gate.sh --run mutation-scope.xml --out mutation-out
+```
+
+A shard of the sweep (CI runs six in parallel through
+`.github/workflows/mutation.yml`):
+
+```bash
+./scripts/mutation_gate.sh --run mutation-scope.xml --shard 0/6 \
+  --weights mutation-weights.txt --out mutation-out/shard-0
+```
+
+`test/release/mutation_scope_inventory_test.dart` keeps the scope honest: every
+hand-written source is listed, no generated part is, every entry exists, the
+command is the full suite, and the weights table names exactly the scope.
+
 See [PUBLISH.md](PUBLISH.md) before releasing.
 
 ## Links

@@ -3,7 +3,12 @@
 .dart_tool/build/
 .dart_tool/dartdev/
 .dart_tool/pub/workspace_ref.json
+.dart_tool/test/
 packages/**/.dart_tool/
 
 # Sibling checkout some CI steps clone for a dependency override.
 zuraffa-core/
+
+# Mutation sweep output: the scope and the measured weights are committed,
+# the per-run reports are regenerable evidence, never a source.
+mutation-out/

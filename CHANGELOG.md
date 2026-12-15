@@ -20,6 +20,12 @@ v8 lockstep alignment and resource-integrity hardening (issue #14).
   CI is least-privilege, pins its actions, drops the dead `zuraffa` checkout,
   runs `--fatal-infos` and `-j 2`, and verifies the new `api.txt` public-API
   golden.
+- Mutation gate: `mutation-scope.xml` covers the hand-written half of `lib/`,
+  `mutation-weights.txt` is its measured shard partition, and
+  `scripts/mutation_gate.sh` adapts the shared `zuraffa_mutation_gate` engine;
+  `.github/workflows/mutation.yml` runs the sweep in shards and aggregates the
+  evidence. `test/release/mutation_scope_inventory_test.dart` keeps the scope
+  exactly the hand-written sources.
 
 ## 8.0.0-dev.33 - 2026-12-13
 

@@ -1,0 +1,22 @@
+# Mutant-mass weights for zmutation_gate
+# <repo-relative path> <mutant count>
+lib/src/artifacts/artifact_hook.dart 11
+lib/src/artifacts/artifact_store.dart 56
+lib/src/documents/listing_document.dart 0
+lib/src/documents/price_snapshot_document.dart 0
+lib/src/documents/seller_scope.dart 7
+lib/src/minio_artifact_hook.dart 152
+lib/src/minio_client.dart 137
+lib/src/minio_upload_hook.dart 2
+lib/src/module/storage_module.dart 5
+lib/src/persistence/durable_store_adapter.dart 36
+lib/src/persistence/fault_injection.dart 36
+lib/src/persistence/freshness.dart 4
+lib/src/persistence/in_memory_persistence_adapter.dart 29
+lib/src/persistence/local_file_persistence_adapter.dart 53
+lib/src/persistence/schema_migration.dart 2
+lib/src/persistence/stored_document.dart 0
+lib/src/persistence/zfa_cache_reader.dart 13
+lib/src/persistence/zfa_freshness_adapter.dart 5
+lib/src/persistence/zfa_persistence_policy.dart 0
+lib/zuraffa_storage.dart 0
