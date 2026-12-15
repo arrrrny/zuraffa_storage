@@ -122,6 +122,19 @@ final class StorageModule extends ZfaModule {
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    if (_stopped) {
+      // The adapters are disposed and the injected storage is closed: a
+      // "restart" would answer Ok over dead resources. Mirror the SQLite
+      // module's guard instead of pretending to start.
+      return Result<void, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'StorageModule.start after stop '
+              '--> fix: build a new module instead of restarting a stopped one.',
+          code: 'storage.module_stopped',
+        ),
+      );
+    }
     if (_started) return const Ok<void, AppFailure>(null);
     final abort = context.abortFailure;
     if (abort != null) return Result<void, AppFailure>.err(abort);
@@ -137,8 +150,17 @@ final class StorageModule extends ZfaModule {
     if (_stopped) return;
     _stopped = true;
     for (final adapter in _storeAdapters) {
-      await adapter.dispose();
+      try {
+        await adapter.dispose();
+      } on Object {
+        // ZfaModule.stop must not throw, and one adapter's failure must not
+        // skip the remaining releases.
+      }
     }
-    _objectStorage?.close();
+    try {
+      _objectStorage?.close();
+    } on Object {
+      // Same contract: the teardown never throws.
+    }
   }
 }

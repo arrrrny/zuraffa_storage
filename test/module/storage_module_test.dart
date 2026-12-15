@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_storage/zuraffa_storage.dart';
 
@@ -65,6 +66,52 @@ void main() {
         throwsStateError,
       );
     });
+
+    test('start after stop is refused like the SQLite module', () async {
+      final module = StorageModule();
+      final context = ZfaContext.root();
+      expect((await module.start(context)).isOk, isTrue);
+      await module.stop();
+
+      final restarted = await module.start(context);
+      expect(restarted.isErr, isTrue);
+      expect(restarted.errorOrNull?.code, 'storage.module_stopped');
+      expect(module.isStarted, isFalse);
+    });
+
+    test(
+      'stop releases every adapter and the storage when one throws',
+      () async {
+        final client = _RecordingMinioClient();
+        final throwing = _ThrowingAdapter();
+        final adapter = DurableDocumentAdapter<Listing>(
+          descriptor: Listing.descriptor,
+          backend: InMemoryZfaPersistenceAdapter(),
+        );
+        final module = StorageModule(
+          objectStorage: client,
+          storeAdapters: [throwing, adapter],
+        );
+
+        await expectLater(module.stop(), completes);
+
+        expect(throwing.disposeCalls, 1);
+        expect(client.closeCalls, 1);
+        // The adapter after the throwing one was still disposed.
+        expect(
+          () => adapter.store.upsert<Listing>(
+            Listing.descriptor,
+            Listing.fromTrusted(
+              id: 'a/1',
+              sellerId: 'a',
+              title: 'x',
+              updatedAt: 0,
+            ),
+          ),
+          throwsStateError,
+        );
+      },
+    );
 
     test('start is idempotent and stop is safe twice', () async {
       final module = StorageModule();
@@ -136,6 +183,20 @@ void main() {
       );
     });
   });
+}
+
+/// A store adapter whose release always fails, to pin `stop()`'s contract.
+class _ThrowingAdapter implements ZfaStoreAdapter<ZorphyEntityBase> {
+  int disposeCalls = 0;
+
+  @override
+  Future<void> dispose() async {
+    disposeCalls++;
+    throw StateError('dispose failed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _RecordingMinioClient extends MinioClient {
