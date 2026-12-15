@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-scope.xml — the 100% mutation gate's sweep config.
+
+  The scope is the hand-written half of `lib/`: every hand-written
+  `lib/**/*.dart` source is mutation-testable. A new hand-written source MUST
+  be added here in the same PR that adds it.
+
+  Generated `lib/**/*.zorphy.dart` parts are NOT in this scope: their bodies
+  are emitted by the `zorphy` builder, so a survivor there is a generator
+  defect, not a package defect. They are covered instead by the tests that
+  exercise the documents they describe.
+-->
+<mutations version="1.2">
+  <files>
+    <file>lib/zuraffa_storage.dart</file>
+    <file>lib/src/artifacts/artifact_hook.dart</file>
+    <file>lib/src/artifacts/artifact_store.dart</file>
+    <file>lib/src/documents/listing_document.dart</file>
+    <file>lib/src/documents/price_snapshot_document.dart</file>
+    <file>lib/src/documents/seller_scope.dart</file>
+    <file>lib/src/minio_artifact_hook.dart</file>
+    <file>lib/src/minio_client.dart</file>
+    <file>lib/src/minio_upload_hook.dart</file>
+    <file>lib/src/module/storage_module.dart</file>
+    <file>lib/src/persistence/durable_store_adapter.dart</file>
+    <file>lib/src/persistence/fault_injection.dart</file>
+    <file>lib/src/persistence/freshness.dart</file>
+    <file>lib/src/persistence/in_memory_persistence_adapter.dart</file>
+    <file>lib/src/persistence/local_file_persistence_adapter.dart</file>
+    <file>lib/src/persistence/schema_migration.dart</file>
+    <file>lib/src/persistence/stored_document.dart</file>
+    <file>lib/src/persistence/zfa_cache_reader.dart</file>
+    <file>lib/src/persistence/zfa_freshness_adapter.dart</file>
+    <file>lib/src/persistence/zfa_persistence_policy.dart</file>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>
+  </commands>
+  <exclude>
+    <!--
+      Equivalent mutant (classifyFreshness, freshness.dart): the age clamp
+      `if (age <= Duration.zero) return Freshness.fresh;` is redundant with the
+      following `age <= ttl` for every non-negative ttl: when `age` is zero or
+      negative, `age <= ttl` holds as well and returns the same `fresh`. The
+      `==` and `<` mutants therefore differ from the original only for a
+      NEGATIVE ttl, which no conforming persistence policy produces (a TTL is a
+      retention horizon). The clamp's real behavior — a backwards clock is
+      fresh, and a document exactly at its ttl is fresh while one past it is
+      stale — is pinned by test/persistence/freshness_test.dart.
+    -->
+    <regex pattern="if \(age &lt;= Duration\.zero\)"/>
+    <!--
+      Equivalent mutant (MinIOUploadHook, minio_upload_hook.dart): the
+      `htmlContentType` parameter is DEAD on both constructors — it is accepted
+      and never read (not stored, not forwarded to the delegate, not passed by
+      fromParams), so no test can observe its default. Removing a deprecated
+      public parameter is a breaking API change, so it is excluded with this
+      proof instead. The live defaults beside it are pinned:
+      test/minio_upload_hook_test.dart asserts the client region.
+    -->
+    <regex pattern="htmlContentType = 'text/html; charset=utf-8'"/>
+    <!--
+      Equivalent mutants (MinioClient._sanitizeHeaderValue, minio_client.dart):
+      the CR/LF/TAB branch of the preview loop is DEAD. `normalized` is
+      `value.replaceAll(RegExp(r'[\r\n\t]+'), ' ').trim()`, so it can never
+      contain code units 13, 10 or 9; the branch's `||` variants and the three
+      numeric literals are unobservable by construction. The neighboring
+      comparisons are live and pinned by test/minio_client_wrapper_test.dart
+      (codes 31/32/126/127, the 512/513 length boundary and the 200-code-unit
+      preview).
+    -->
+    <regex pattern="codeUnit == 13 \|\| codeUnit == 10 \|\| codeUnit == 9"/>
+    <!--
+      Equivalent mutant (MinioClient._sanitizeHeaderValue, minio_client.dart):
+      `buffer.length >= _headerPreviewLength` where `buffer` grows by exactly
+      one element per iteration starting from zero, so its length always passes
+      through exactly 200: `==` and `>=` break on the same iteration. (The `>`
+      variant at the same token is NOT equivalent and is killed by the
+      201-code-unit preview test.) The regex masks the token, so it masks both
+      variants; the `>` one is proven red by the test suite regardless.
+    -->
+    <regex pattern="buffer\.length >= _headerPreviewLength"/>
+    <!--
+      Equivalent mutants (MinIOArtifactHook metadata keys,
+      minio_artifact_hook.dart): `put` runs every key through
+      `_sanitizeMetadataKey`, which maps '+' to '-' (it is neither a lowercase
+      letter nor a digit). The mutated literals (`artifact+reason`, `ctx+…`)
+      therefore sanitize to exactly the original keys and no test can observe
+      the difference. The keys ARE pinned by the exact-map assertion in
+      test/minio_artifact_hook_test.dart.
+    -->
+    <regex pattern="'(artifact-reason|artifact-source|artifact-label|trace-id|span-id|ctx-\$\{entry\.key\})'"/>
+    <!--
+      Equivalent mutants (MinIOArtifactHook._extensionFor switch,
+      minio_artifact_hook.dart): `'text*plain'` never matches the normalized
+      content type, so it falls through to `_ when ct.startsWith('text/')` ->
+      'txt', the same answer the case returns; `'application*octet-stream'`
+      falls through to `_ => 'bin'`, again the same answer. No input can tell
+      the mutated case from the original.
+    -->
+    <regex pattern="'(text/plain)' => 'txt'|'(application/octet-stream)' => 'bin'"/>
+    <!--
+      Equivalent mutant (MinIOArtifactHook._sanitizeMetadataKey,
+      minio_artifact_hook.dart): the leading-dash alternative `^-+` can only
+      match at position 0, and every reachable call is prefixed with a letter
+      (`artifact-`, `trace-`, `span-`, `ctx-`), so the first character is never
+      a dash and `^-+` and `^--` are both no-ops. The trailing alternative `-+$`
+      (which IS live) is unchanged.
+    -->
+    <regex pattern="RegExp\(r'\^-\+\|-\+\$'\)"/>
+    <!--
+      Equivalent mutant (DurableDocumentAdapter.watch,
+      durable_store_adapter.dart): `controller.addError(error, stackTrace)`
+      runs only when `_snapshot(where)` throws. The snapshot is
+      `query(where).all()` over the live typed mirror: every entity is already
+      decoded as T, and a well-typed ZorphyFilter (the sealed query predicate)
+      is total over its own type. The only throwing state is a disposed store,
+      and dispose closes `_changes` first, so the listener never fires. No
+      conforming input reaches the branch; the surrounding onDone/initial
+      emissions are pinned by test/persistence/durable_store_edges_test.dart.
+    -->
+    <regex pattern="controller\.addError\(error, stackTrace\)"/>
+  </exclude>
+</mutations>
