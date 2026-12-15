@@ -215,7 +215,7 @@ void main() {
     test('a non-json file is skipped even when its stem names a doc', () async {
       final store = adapter();
       await store.persist(_Price, {'id': 'abc'});
-      File('${root.path}/$_Price/abc.txt').writeAsStringSync('not json');
+      File('${root.path}/$_Price/abcjsonx').writeAsStringSync('not json');
       expect(store.readAllRaw(_Price).map((doc) => doc.id), ['abc']);
       expect((await store.loadAll(_Price)).map((doc) => doc['id']), ['abc']);
     });

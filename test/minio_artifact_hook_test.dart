@@ -319,6 +319,12 @@ void main() {
       );
     });
 
+    test('keeps lowercase letters and digits at their boundaries', () async {
+      final hook = MinIOArtifactHook(client: client, bucket: 'b');
+      await publish(hook, artifact(metadata: {'09z': 'v'}));
+      expect(client.metadata!.keys, contains('ctx-09z'));
+    });
+
     test('strips leading and trailing dashes from a metadata key', () async {
       final hook = MinIOArtifactHook(client: client, bucket: 'b');
       await publish(hook, artifact(metadata: {'---': 'v', 'ok': 'v'}));
@@ -377,6 +383,12 @@ void main() {
       final hook = MinIOArtifactHook(client: client, bucket: 'b');
       await publish(hook, artifact(metadata: {'k': 'é'}));
       expect(client.metadata!['ctx-k'], '[sanitized len=1] ?');
+    });
+
+    test('keeps a tilde inside the preview', () async {
+      final hook = MinIOArtifactHook(client: client, bucket: 'b');
+      await publish(hook, artifact(metadata: {'k': 'a~é'}));
+      expect(client.metadata!['ctx-k'], '[sanitized len=3] a~?');
     });
 
     test(

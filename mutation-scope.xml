@@ -120,6 +120,15 @@
       conforming input reaches the branch; the surrounding onDone/initial
       emissions are pinned by test/persistence/durable_store_edges_test.dart.
     -->
-    <regex pattern="controller\.addError\(error, stackTrace\)"/>
+    <regex pattern="\} on Object catch \(error, stackTrace\) \{\s+controller\.addError\(error, stackTrace\);"/>
+    <!--
+      Equivalent mutant (MinIOArtifactHook._headerPreview,
+      minio_artifact_hook.dart): `result.length >= _metadataPreviewLength`
+      where `result` grows by exactly one element per iteration from zero, so
+      its length always passes through exactly 160: `==` and `>=` break on the
+      same iteration. The `>` variant at the same token is killed by the
+      201-code-unit preview test in test/minio_artifact_hook_test.dart.
+    -->
+    <regex pattern="result\.length >= _metadataPreviewLength"/>
   </exclude>
 </mutations>
