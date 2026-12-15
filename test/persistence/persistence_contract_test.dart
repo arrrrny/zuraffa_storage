@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_storage/zuraffa_storage.dart';
 
 /// A controllable clock for TTL / retention assertions.
@@ -554,6 +555,177 @@ void main() {
       await expectLater(
         backend.persist(PriceSnapshot, {'id': 'p/2'}),
         throwsA(isA<SimulatedCrash>()),
+      );
+    });
+  });
+
+  group('mirror rollback on a failed durable write', () {
+    Listing seed() => Listing.fromTrusted(
+      id: 'a/1',
+      sellerId: 'a',
+      title: 'seed',
+      updatedAt: 0,
+    );
+
+    test('patch restores the mirror when the durable write fails', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.beforeCommit,
+        ),
+      );
+      final adapter = _listingAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
+      await adapter.persistEntity(seed());
+
+      final result = await adapter.patch(
+        'a/1',
+        ListingPatch(title: PatchValue.set('patched')),
+      );
+
+      expect(result.isErr, isTrue);
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+        'seed',
+      );
+      expect((await adapter.read('a/1')).valueOrNull?.title, 'seed');
+    });
+
+    test('batch restores the mirror when the durable write fails', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.beforeCommit,
+        ),
+      );
+      final adapter = _listingAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
+      await adapter.persistEntity(seed());
+
+      final result = await adapter.batch((batch) {
+        batch.upsert<Listing>(
+          Listing.descriptor,
+          Listing.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            title: 'patched',
+            updatedAt: 1,
+          ),
+        );
+      });
+
+      expect(result.isErr, isTrue);
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+        'seed',
+      );
+      expect((await adapter.read('a/1')).valueOrNull?.title, 'seed');
+    });
+  });
+
+  group('rollback reconciles with the durable pre-state (review findings)', () {
+    Listing listing(String id, String title) =>
+        Listing.fromTrusted(id: id, sellerId: 'a', title: title, updatedAt: 0);
+
+    test(
+      'batch rollback never deletes a durable document the mirror never saw',
+      () async {
+        final policy = ZfaPersistencePolicy(
+          clock: _Clock().now,
+          fault: WriteFaultInjector.crashAt(
+            // Seed is write 1; the batch's first entry is 2, the second 3.
+            writeNumber: 3,
+            phase: CommitPhase.beforeCommit,
+          ),
+        );
+        final backend = InMemoryZfaPersistenceAdapter(policy: policy);
+        // Seed the backend BEFORE the adapter exists: its mirror stays empty,
+        // so a mirror-derived pre-state cannot see this document.
+        await backend.persist(
+          Listing,
+          Listing.descriptor.toWire(listing('a/1', 'seed')),
+        );
+        final adapter = _listingAdapter(backend: backend, policy: policy);
+
+        final result = await adapter.batch((batch) {
+          batch.upsert<Listing>(Listing.descriptor, listing('a/1', 'patched'));
+          batch.upsert<Listing>(Listing.descriptor, listing('a/2', 'other'));
+        });
+
+        expect(result.isErr, isTrue);
+        final durable = backend.readRaw(Listing, 'a/1');
+        expect(durable, isNotNull);
+        expect(durable!.wire['title'], 'seed');
+        expect(backend.readRaw(Listing, 'a/2'), isNull);
+        expect(
+          adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+          'seed',
+        );
+        expect(adapter.store.read<Listing>(Listing.descriptor, 'a/2'), isNull);
+      },
+    );
+
+    test('patch reconciles the mirror with an afterCommit write', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.afterCommit,
+        ),
+      );
+      final backend = InMemoryZfaPersistenceAdapter(policy: policy);
+      final adapter = _listingAdapter(backend: backend, policy: policy);
+      await adapter.persistEntity(listing('a/1', 'seed'));
+
+      final result = await adapter.patch(
+        'a/1',
+        ListingPatch(title: PatchValue.set('patched')),
+      );
+
+      expect(result.isErr, isTrue);
+      // The write committed before the fault threw: memory must show disk.
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+        'patched',
+      );
+      expect((await adapter.read('a/1')).valueOrNull?.title, 'patched');
+    });
+
+    test('batch reconciles the mirror with an afterCommit write', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          // Seed is write 1; the batch's first entry is 2, the second 3.
+          writeNumber: 3,
+          phase: CommitPhase.afterCommit,
+        ),
+      );
+      final backend = InMemoryZfaPersistenceAdapter(policy: policy);
+      final adapter = _listingAdapter(backend: backend, policy: policy);
+      await adapter.persistEntity(listing('a/1', 'seed'));
+
+      final result = await adapter.batch((batch) {
+        batch.upsert<Listing>(Listing.descriptor, listing('a/1', 'patched'));
+        batch.upsert<Listing>(Listing.descriptor, listing('a/2', 'other'));
+      });
+
+      expect(result.isErr, isTrue);
+      // a/1's write landed and was undone to its pre-state; a/2's write
+      // committed before the fault threw, so it stands on disk.
+      expect(backend.readRaw(Listing, 'a/1')!.wire['title'], 'seed');
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+        'seed',
+      );
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/2')?.title,
+        'other',
       );
     });
   });

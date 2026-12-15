@@ -66,8 +66,10 @@ final class StorageModule extends ZfaModule {
     ObjectStoragePort? objectStorage,
     List<ZfaStoreAdapter<ZorphyEntityBase>> storeAdapters = const [],
     Set<String> dependencies = const <String>{},
-  }) : _artifactStore = artifactStore,
+  }) : _artifactStore = artifactStore, // ignore: prefer_initializing_formals
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _artifactPublisher = artifactPublisher,
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _objectStorage = objectStorage,
        _storeAdapters = List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(
          storeAdapters,
@@ -98,6 +100,7 @@ final class StorageModule extends ZfaModule {
   List<ZfaStoreAdapter<ZorphyEntityBase>> get storeAdapters => _storeAdapters;
 
   bool _started = false;
+  bool _stopped = false;
 
   /// Whether [start] has completed.
   bool get isStarted => _started;
@@ -119,6 +122,19 @@ final class StorageModule extends ZfaModule {
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    if (_stopped) {
+      // The adapters are disposed and the injected storage is closed: a
+      // "restart" would answer Ok over dead resources. Mirror the SQLite
+      // module's guard instead of pretending to start.
+      return Result<void, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'StorageModule.start after stop '
+              '--> fix: build a new module instead of restarting a stopped one.',
+          code: 'storage.module_stopped',
+        ),
+      );
+    }
     if (_started) return const Ok<void, AppFailure>(null);
     final abort = context.abortFailure;
     if (abort != null) return Result<void, AppFailure>.err(abort);
@@ -128,8 +144,23 @@ final class StorageModule extends ZfaModule {
 
   @override
   Future<void> stop() async {
-    // Idempotent and safe after a partial start: the flag is cleared at most
-    // once and nothing here throws.
+    // Idempotent and safe after a partial start: every resource is released
+    // at most once and nothing here throws.
     _started = false;
+    if (_stopped) return;
+    _stopped = true;
+    for (final adapter in _storeAdapters) {
+      try {
+        await adapter.dispose();
+      } on Object {
+        // ZfaModule.stop must not throw, and one adapter's failure must not
+        // skip the remaining releases.
+      }
+    }
+    try {
+      _objectStorage?.close();
+    } on Object {
+      // Same contract: the teardown never throws.
+    }
   }
 }

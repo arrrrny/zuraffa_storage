@@ -57,6 +57,7 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     ZfaPersistencePolicy? policy,
     ZfaStore? store,
   }) : _descriptor = descriptor,
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _backend = backend,
        _policy = policy ?? ZfaPersistencePolicy(),
        _store =
@@ -152,6 +153,28 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     }
   }
 
+  /// Re-points the mirror at what the durable backend holds for [key].
+  ///
+  /// A throwing write does not prove nothing landed: an `afterCommit` fault
+  /// throws once the write is durable, and a best-effort undo can itself fail.
+  /// The backend is therefore the only trustworthy state after a failure, and
+  /// the mirror is reconciled to it instead of to an assumed snapshot.
+  void _reconcileMirror(Object key) {
+    final retained = _backend.readRaw(T, _idOfKey(key));
+    if (retained == null) {
+      _store.delete<T>(_descriptor, key);
+      return;
+    }
+    switch (_store.decode<T>(_descriptor, retained.wire)) {
+      case Ok(:final value):
+        _store.upsert<T>(_descriptor, value);
+      case Err():
+        // The backend holds a wire the mirror cannot represent: drop the
+        // mirror row rather than keep a value disk does not back.
+        _store.delete<T>(_descriptor, key);
+    }
+  }
+
   @override
   Future<Result<T, AppFailure>> patch(Object key, ZorphyPatch<T> patch) async {
     try {
@@ -164,7 +187,14 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
           ),
         );
       }
-      await _backend.persist(T, _descriptor.toWire(next));
+      try {
+        await _backend.persist(T, _descriptor.toWire(next));
+      } on Object {
+        // Reconcile rather than restore an assumed pre-state: the write may
+        // have committed before throwing, so memory must follow disk.
+        _reconcileMirror(key);
+        rethrow;
+      }
       _notify();
       return Ok<T, AppFailure>(next);
     } on Object catch (error, stackTrace) {
@@ -188,8 +218,16 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
+    // Snapshot the DURABLE pre-state before the batch applies. The mirror is
+    // not a substitute: a fresh adapter over an existing backend has an empty
+    // mirror, so a missing mirror row must never be read as "nothing existed".
+    // The snapshot is keyed by the backend's own id, the address the undo uses.
+    final durableBefore = <String, Map<String, Object?>>{};
     final Result<ZfaStoreMutation, AppFailure> applied;
     try {
+      for (final retained in _backend.readAllRaw(T)) {
+        durableBefore[retained.id] = retained.wire;
+      }
       applied = _store.batchResult(mutations);
     } on Object catch (error, stackTrace) {
       return Result<ZfaStoreMutation, AppFailure>.err(
@@ -200,19 +238,45 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
       case Err(:final failure):
         return Result<ZfaStoreMutation, AppFailure>.err(failure);
       case Ok(:final value):
+        final persisted = <Object>[];
         try {
           for (final entry in value.entries) {
             if (entry.kind == ZfaStoreMutationKind.delete) {
               await _backend.remove(T, _idOfKey(entry.key));
+              persisted.add(entry.key);
               continue;
             }
             final entity = entry.entity;
             if (entity == null) continue;
             await _backend.persist(T, _descriptor.toWire(entity as T));
+            persisted.add(entry.key);
           }
           _notify();
           return Ok<ZfaStoreMutation, AppFailure>(value);
         } on Object catch (error, stackTrace) {
+          // Undo the durable writes that already landed, newest first,
+          // restoring the pre-batch document (or removing what the batch
+          // created). Only a key absent from the BACKEND snapshot is safe to
+          // remove: an absent mirror row proves nothing.
+          for (final key in persisted.reversed) {
+            final id = _idOfKey(key);
+            final before = durableBefore[id];
+            try {
+              if (before == null) {
+                await _backend.remove(T, id);
+              } else {
+                await _backend.persist(T, before);
+              }
+            } on Object {
+              // Best effort: the original failure is the one reported.
+            }
+          }
+          // The undo is best effort and an `afterCommit` fault throws after
+          // its write is durable, so reconcile the mirror with the backend
+          // instead of restoring an assumed pre-batch state.
+          for (final entry in value.entries) {
+            _reconcileMirror(entry.key);
+          }
           return Result<ZfaStoreMutation, AppFailure>.err(
             AppFailure.from(error, stackTrace),
           );

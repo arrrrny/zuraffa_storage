@@ -1,3 +1,26 @@
+## 8.0.0-dev.40 - 2026-12-15
+
+v8 lockstep alignment and resource-integrity hardening (issue #14).
+
+- Versions aligned across the workspace: `zuraffa_storage` and
+  `packages/zuraffa_sqlite` are both `8.0.0-dev.40`, on
+  `zuraffa_core: ^8.0.0-dev.40` and `zorphy_annotation` / `zorphy: ^3.9.1`.
+- Leaks closed: `MinioClient.close()` releases the delegate's HTTP client;
+  `StorageModule.stop()` closes the injected object storage and disposes its
+  store adapters; `ZuraffaSqliteModule.stop()` disposes its adapters before
+  closing the storage; `SqliteDurableStorage.open()` / `close()` release the
+  lockfile handle under `try/finally`.
+- Integrity: `DurableDocumentAdapter.patch()` / `batch()` roll the mirror and
+  the already-persisted rows back when the durable write fails, so memory
+  never runs ahead of disk.
+- Async hygiene: the local-file persistence and artifact backends use
+  non-blocking `dart:io` in their async methods; `ArtifactPublisher.publish()`
+  answers a pre-aborted `ZfaContext` without running hooks.
+- Tooling: `analysis_options.yaml` includes `package:lints/recommended.yaml`;
+  CI is least-privilege, pins its actions, drops the dead `zuraffa` checkout,
+  runs `--fatal-infos` and `-j 2`, and verifies the new `api.txt` public-API
+  golden.
+
 ## 8.0.0-dev.33 - 2026-12-13
 
 v8 kernel migration (issue #6): `zuraffa_storage` moves off `package:zuraffa`

@@ -41,6 +41,26 @@ void main() {
     await module.stop();
   });
 
+  test('stop disposes the registered store adapters', () async {
+    final adapter = SqliteStoreAdapter<Product>(
+      ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[Product.descriptor]),
+      ),
+      Product.descriptor,
+      rows: SqliteStoreRows(database: db),
+    );
+    final module = ZuraffaSqliteModule(
+      storage: storage,
+      storeAdapters: <ZfaStoreAdapter<ZorphyEntityBase>>[adapter],
+    );
+    // A live watcher never completes on its own; disposal closes it.
+    final watcher = adapter.watch().toList();
+
+    await module.stop();
+
+    await expectLater(watcher.timeout(const Duration(seconds: 1)), completes);
+  });
+
   test('stop is idempotent and closes the storage once', () async {
     final module = ZuraffaSqliteModule(storage: storage);
 

@@ -625,10 +625,12 @@ class MinioClient implements ObjectStoragePort {
 
   /// Closes the client.
   ///
-  /// No-op today: the zuraffa_minio fork manages its own HTTP client
-  /// lifecycle. Kept so a host can release the port uniformly.
+  /// Releases the HTTP client the `zuraffa_minio` delegate owns; the delegate
+  /// recreates one lazily on the next request, so a closed client stays usable.
+  /// A client the caller injected into the delegate remains the caller's
+  /// responsibility.
   @override
-  void close() {}
+  void close() => _delegate.close();
 
   /// Whether [error] is the S3 "no such object" answer.
   ///

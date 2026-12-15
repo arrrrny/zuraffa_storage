@@ -162,6 +162,7 @@ class LocalFileArtifactStore implements ArtifactStore {
   /// crash throws after the atomic rename, so the committed bytes stand.
   LocalFileArtifactStore({required String directory, WriteFaultInjector? fault})
     : _root = Directory(directory),
+      // ignore: prefer_initializing_formals -- a named parameter cannot be private.
       _fault = fault;
 
   final Directory _root;
@@ -197,7 +198,7 @@ class LocalFileArtifactStore implements ArtifactStore {
       // the stored value is retrievable (the port's contract implies it).
       final contentTypeFile = _contentTypeFileFor(key);
       if (contentType == null) {
-        if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
+        if (await contentTypeFile.exists()) await contentTypeFile.delete();
       } else {
         final contentTypeTmp = File('${contentTypeFile.path}.tmp');
         await contentTypeTmp.writeAsString(contentType, flush: true);
@@ -221,8 +222,8 @@ class LocalFileArtifactStore implements ArtifactStore {
     if (abort != null) return Result<Uint8List?, AppFailure>.err(abort);
     try {
       final file = _fileFor(key);
-      if (!file.existsSync()) return const Ok<Uint8List?, AppFailure>(null);
-      return Ok<Uint8List?, AppFailure>(file.readAsBytesSync());
+      if (!await file.exists()) return const Ok<Uint8List?, AppFailure>(null);
+      return Ok<Uint8List?, AppFailure>(await file.readAsBytes());
     } on Object catch (error, stackTrace) {
       return Result<Uint8List?, AppFailure>.err(
         AppFailure.from(error, stackTrace),
@@ -239,8 +240,8 @@ class LocalFileArtifactStore implements ArtifactStore {
     if (abort != null) return Result<String?, AppFailure>.err(abort);
     try {
       final file = _contentTypeFileFor(key);
-      if (!file.existsSync()) return const Ok<String?, AppFailure>(null);
-      return Ok<String?, AppFailure>(file.readAsStringSync());
+      if (!await file.exists()) return const Ok<String?, AppFailure>(null);
+      return Ok<String?, AppFailure>(await file.readAsString());
     } on Object catch (error, stackTrace) {
       return Result<String?, AppFailure>.err(
         AppFailure.from(error, stackTrace),
@@ -255,7 +256,7 @@ class LocalFileArtifactStore implements ArtifactStore {
   }) async {
     final abort = context.abortFailure;
     if (abort != null) return Result<bool, AppFailure>.err(abort);
-    return Ok<bool, AppFailure>(_fileFor(key).existsSync());
+    return Ok<bool, AppFailure>(await _fileFor(key).exists());
   }
 
   @override
@@ -267,9 +268,9 @@ class LocalFileArtifactStore implements ArtifactStore {
     if (abort != null) return Result<void, AppFailure>.err(abort);
     try {
       final file = _fileFor(key);
-      if (file.existsSync()) file.deleteSync();
+      if (await file.exists()) await file.delete();
       final contentTypeFile = _contentTypeFileFor(key);
-      if (contentTypeFile.existsSync()) contentTypeFile.deleteSync();
+      if (await contentTypeFile.exists()) await contentTypeFile.delete();
       return const Ok<void, AppFailure>(null);
     } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
@@ -284,11 +285,11 @@ class LocalFileArtifactStore implements ArtifactStore {
     final abort = context.abortFailure;
     if (abort != null) return Result<List<String>, AppFailure>.err(abort);
     try {
-      if (!_root.existsSync()) {
+      if (!await _root.exists()) {
         return const Ok<List<String>, AppFailure>(<String>[]);
       }
       final keys = <String>[];
-      for (final entity in _root.listSync()) {
+      await for (final entity in _root.list()) {
         if (entity is! File || !entity.path.endsWith('.artifact')) continue;
         final name = entity.uri.pathSegments.last;
         // Strip only the trailing `.artifact` suffix — a key that itself

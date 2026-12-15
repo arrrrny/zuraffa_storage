@@ -43,7 +43,8 @@ class ZfaCacheReader<T extends ZorphyEntityBase> {
   ZfaCacheReader({
     required RetainedReader<T> adapter,
     required ZfaPersistencePolicy policy,
-  }) : _adapter = adapter,
+  }) : _adapter = adapter, // ignore: prefer_initializing_formals
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _policy = policy;
 
   final RetainedReader<T> _adapter;

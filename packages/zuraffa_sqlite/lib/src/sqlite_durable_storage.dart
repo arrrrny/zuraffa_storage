@@ -72,10 +72,12 @@ final class SqliteDurableStorage
     }
     final lockFile = File('${file.path}.lock');
     final lockHandle = await _acquireLock(lockFile, file);
-    await lockHandle.writeString('$pid');
-    await lockHandle.flush();
     Database? db;
     try {
+      // The PID stamp is part of the open: a failure here must release the
+      // lock exactly like a failed database open does.
+      await lockHandle.writeString('$pid');
+      await lockHandle.flush();
       db = sqlite3.open(file.path);
       db.execute('PRAGMA journal_mode = WAL;');
       db.execute('PRAGMA synchronous = FULL;');
@@ -115,17 +117,26 @@ final class SqliteDurableStorage
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    if (_ownsDatabase) {
-      _db.close();
-    }
     final handle = _lockHandle;
-    if (handle != null) {
-      await handle.flush();
-      await handle.close();
-    }
     final lockFile = _lockFile;
-    if (lockFile != null && await lockFile.exists()) {
-      await lockFile.delete();
+    try {
+      if (_ownsDatabase) {
+        _db.close();
+      }
+    } finally {
+      // The lock is released even when the database close throws, and the
+      // lock file is removed even when the handle fails to close: a leaked
+      // lockfile blocks every later open of this database.
+      try {
+        if (handle != null) {
+          await handle.flush();
+          await handle.close();
+        }
+      } finally {
+        if (lockFile != null && await lockFile.exists()) {
+          await lockFile.delete();
+        }
+      }
     }
   }
 
