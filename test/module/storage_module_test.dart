@@ -36,6 +36,36 @@ void main() {
       expect(builder.failureClassifiers, hasLength(1));
     });
 
+    test('stop releases the injected resources exactly once', () async {
+      final client = _RecordingMinioClient();
+      final adapter = DurableDocumentAdapter<Listing>(
+        descriptor: Listing.descriptor,
+        backend: InMemoryZfaPersistenceAdapter(),
+      );
+      final module = StorageModule(
+        objectStorage: client,
+        storeAdapters: [adapter],
+      );
+
+      await module.stop();
+      await module.stop();
+
+      expect(client.closeCalls, 1);
+      // A disposed adapter's mirror refuses further writes.
+      expect(
+        () => adapter.store.upsert<Listing>(
+          Listing.descriptor,
+          Listing.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            title: 'x',
+            updatedAt: 0,
+          ),
+        ),
+        throwsStateError,
+      );
+    });
+
     test('start is idempotent and stop is safe twice', () async {
       final module = StorageModule();
       final context = ZfaContext.root();
@@ -106,4 +136,20 @@ void main() {
       );
     });
   });
+}
+
+class _RecordingMinioClient extends MinioClient {
+  _RecordingMinioClient()
+    : super(
+        endpoint: 'https://artifacts.zuzu.dev',
+        accessKey: 'test-access-key',
+        secretKey: 'test-secret-key',
+      );
+
+  int closeCalls = 0;
+
+  @override
+  void close() {
+    closeCalls++;
+  }
 }

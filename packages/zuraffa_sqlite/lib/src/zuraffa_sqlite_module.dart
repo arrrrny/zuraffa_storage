@@ -63,6 +63,14 @@ final class ZuraffaSqliteModule extends ZfaModule {
   Future<void> stop() async {
     if (_stopped) return;
     _stopped = true;
-    await storage.close();
+    try {
+      // The adapters own broadcast controllers; closing the storage alone
+      // would leave every watcher stream open.
+      for (final adapter in _storeAdapters) {
+        await adapter.dispose();
+      }
+    } finally {
+      await storage.close();
+    }
   }
 }

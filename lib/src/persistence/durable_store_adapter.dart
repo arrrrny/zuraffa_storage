@@ -57,6 +57,7 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     ZfaPersistencePolicy? policy,
     ZfaStore? store,
   }) : _descriptor = descriptor,
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _backend = backend,
        _policy = policy ?? ZfaPersistencePolicy(),
        _store =
@@ -155,6 +156,7 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   @override
   Future<Result<T, AppFailure>> patch(Object key, ZorphyPatch<T> patch) async {
     try {
+      final previous = _store.read<T>(_descriptor, key);
       final next = _store.patch<T>(_descriptor, key, patch);
       if (next == null) {
         return Result<T, AppFailure>.err(
@@ -164,7 +166,18 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
           ),
         );
       }
-      await _backend.persist(T, _descriptor.toWire(next));
+      try {
+        await _backend.persist(T, _descriptor.toWire(next));
+      } on Object {
+        // The durable write did not land: drop the mirror's copy of the patch
+        // so memory never runs ahead of disk.
+        if (previous == null) {
+          _store.delete<T>(_descriptor, key);
+        } else {
+          _store.upsert<T>(_descriptor, previous);
+        }
+        rethrow;
+      }
       _notify();
       return Ok<T, AppFailure>(next);
     } on Object catch (error, stackTrace) {
@@ -188,8 +201,15 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
+    // Snapshot every key the batch may touch before it applies, so a failed
+    // durable write can restore the mirror instead of leaving memory ahead of
+    // disk.
+    final previous = <Object, T>{};
     final Result<ZfaStoreMutation, AppFailure> applied;
     try {
+      for (final entity in _store.readAll<T>(_descriptor)) {
+        previous[_descriptor.zfaPrincipalKeyOf(entity)] = entity;
+      }
       applied = _store.batchResult(mutations);
     } on Object catch (error, stackTrace) {
       return Result<ZfaStoreMutation, AppFailure>.err(
@@ -200,19 +220,44 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
       case Err(:final failure):
         return Result<ZfaStoreMutation, AppFailure>.err(failure);
       case Ok(:final value):
+        final persisted = <Object>[];
         try {
           for (final entry in value.entries) {
             if (entry.kind == ZfaStoreMutationKind.delete) {
               await _backend.remove(T, _idOfKey(entry.key));
+              persisted.add(entry.key);
               continue;
             }
             final entity = entry.entity;
             if (entity == null) continue;
             await _backend.persist(T, _descriptor.toWire(entity as T));
+            persisted.add(entry.key);
           }
           _notify();
           return Ok<ZfaStoreMutation, AppFailure>(value);
         } on Object catch (error, stackTrace) {
+          // Undo the durable writes that already landed, newest first.
+          for (final key in persisted.reversed) {
+            final before = previous[key];
+            try {
+              if (before == null) {
+                await _backend.remove(T, _idOfKey(key));
+              } else {
+                await _backend.persist(T, _descriptor.toWire(before));
+              }
+            } on Object {
+              // Best effort: the original failure is the one reported.
+            }
+          }
+          // Restore the mirror to its pre-batch state.
+          for (final entry in value.entries) {
+            final before = previous[entry.key];
+            if (before == null) {
+              _store.delete<T>(_descriptor, entry.key);
+            } else {
+              _store.upsert<T>(_descriptor, before);
+            }
+          }
           return Result<ZfaStoreMutation, AppFailure>.err(
             AppFailure.from(error, stackTrace),
           );

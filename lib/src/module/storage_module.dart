@@ -66,8 +66,10 @@ final class StorageModule extends ZfaModule {
     ObjectStoragePort? objectStorage,
     List<ZfaStoreAdapter<ZorphyEntityBase>> storeAdapters = const [],
     Set<String> dependencies = const <String>{},
-  }) : _artifactStore = artifactStore,
+  }) : _artifactStore = artifactStore, // ignore: prefer_initializing_formals
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _artifactPublisher = artifactPublisher,
+       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
        _objectStorage = objectStorage,
        _storeAdapters = List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(
          storeAdapters,
@@ -98,6 +100,7 @@ final class StorageModule extends ZfaModule {
   List<ZfaStoreAdapter<ZorphyEntityBase>> get storeAdapters => _storeAdapters;
 
   bool _started = false;
+  bool _stopped = false;
 
   /// Whether [start] has completed.
   bool get isStarted => _started;
@@ -128,8 +131,14 @@ final class StorageModule extends ZfaModule {
 
   @override
   Future<void> stop() async {
-    // Idempotent and safe after a partial start: the flag is cleared at most
-    // once and nothing here throws.
+    // Idempotent and safe after a partial start: every resource is released
+    // at most once and nothing here throws.
     _started = false;
+    if (_stopped) return;
+    _stopped = true;
+    for (final adapter in _storeAdapters) {
+      await adapter.dispose();
+    }
+    _objectStorage?.close();
   }
 }

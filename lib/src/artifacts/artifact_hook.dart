@@ -160,6 +160,10 @@ class ArtifactPublisher {
     ArtifactContext artifact, {
     required ZfaContext context,
   }) async {
+    // A context that is already aborted (cancelled, past its deadline or out
+    // of budget) is answered up front: no hook runs for work nobody wants.
+    final abort = context.abortFailure;
+    if (abort != null) return Result<void, AppFailure>.err(abort);
     AppFailure? firstFailure;
     for (final hook in hooks) {
       Result<void, AppFailure> result;

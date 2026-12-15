@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_storage/zuraffa_storage.dart';
 
 /// A controllable clock for TTL / retention assertions.
@@ -555,6 +556,76 @@ void main() {
         backend.persist(PriceSnapshot, {'id': 'p/2'}),
         throwsA(isA<SimulatedCrash>()),
       );
+    });
+  });
+
+  group('mirror rollback on a failed durable write', () {
+    Listing seed() => Listing.fromTrusted(
+      id: 'a/1',
+      sellerId: 'a',
+      title: 'seed',
+      updatedAt: 0,
+    );
+
+    test('patch restores the mirror when the durable write fails', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.beforeCommit,
+        ),
+      );
+      final adapter = _listingAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
+      await adapter.persistEntity(seed());
+
+      final result = await adapter.patch(
+        'a/1',
+        ListingPatch(title: PatchValue.set('patched')),
+      );
+
+      expect(result.isErr, isTrue);
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+        'seed',
+      );
+      expect((await adapter.read('a/1')).valueOrNull?.title, 'seed');
+    });
+
+    test('batch restores the mirror when the durable write fails', () async {
+      final policy = ZfaPersistencePolicy(
+        clock: _Clock().now,
+        fault: WriteFaultInjector.crashAt(
+          writeNumber: 2,
+          phase: CommitPhase.beforeCommit,
+        ),
+      );
+      final adapter = _listingAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
+      await adapter.persistEntity(seed());
+
+      final result = await adapter.batch((batch) {
+        batch.upsert<Listing>(
+          Listing.descriptor,
+          Listing.fromTrusted(
+            id: 'a/1',
+            sellerId: 'a',
+            title: 'patched',
+            updatedAt: 1,
+          ),
+        );
+      });
+
+      expect(result.isErr, isTrue);
+      expect(
+        adapter.store.read<Listing>(Listing.descriptor, 'a/1')?.title,
+        'seed',
+      );
+      expect((await adapter.read('a/1')).valueOrNull?.title, 'seed');
     });
   });
 }

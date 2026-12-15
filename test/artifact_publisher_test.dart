@@ -267,6 +267,26 @@ void main() {
       expect(artifact.pathSegments, ['seg1', 'seg2']);
     });
 
+    test(
+      'publish() answers a pre-cancelled context without running hooks',
+      () async {
+        final cancellation = CancellationToken()..cancel('operator');
+        final result = await publisher.publish(
+          ArtifactContext(
+            id: 'x',
+            data: 'data',
+            contentType: 'text/plain',
+            reason: 'debug',
+          ),
+          context: ZfaContext.root(cancellation: cancellation),
+        );
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(hook.callCount, 0);
+      },
+    );
+
     test('publish() with empty pathSegments by default', () async {
       await publisher.publish(
         ArtifactContext(

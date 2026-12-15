@@ -87,7 +87,7 @@ class LocalFileZfaPersistenceAdapter implements ZfaFreshnessAdapter {
 
   @override
   Future<Map<String, Object?>?> load(Type entityType, String id) async {
-    final doc = readRaw(entityType, id);
+    final doc = await _readRawAsync(entityType, id);
     if (doc == null) return null;
     if (_isPastTtl(entityType, doc.storedAt)) return null;
     return doc.wire;
@@ -96,7 +96,7 @@ class LocalFileZfaPersistenceAdapter implements ZfaFreshnessAdapter {
   @override
   Future<List<Map<String, Object?>>> loadAll(Type entityType) async {
     final result = <Map<String, Object?>>[];
-    for (final doc in readAllRaw(entityType)) {
+    await for (final doc in _readAllRawAsync(entityType)) {
       if (_isPastTtl(entityType, doc.storedAt)) continue;
       result.add(doc.wire);
     }
@@ -106,33 +106,67 @@ class LocalFileZfaPersistenceAdapter implements ZfaFreshnessAdapter {
   @override
   Future<void> remove(Type entityType, String id) async {
     final file = _fileFor(entityType, id);
-    if (file.existsSync()) file.deleteSync();
+    if (await file.exists()) await file.delete();
   }
 
   @override
   Future<void> clear(Type entityType) async {
     final dir = Directory('${_root.path}/${entityType.toString()}');
-    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 
   @override
   StoredDocument? readRaw(Type entityType, String id) {
     final file = _fileFor(entityType, id);
     if (!file.existsSync()) return null;
-    final decoded = jsonDecode(file.readAsStringSync()) as Map;
+    final doc = _decodeEnvelope(file.readAsStringSync(), id);
+    if (!_withinRetention(entityType, doc.storedAt)) {
+      // Past retention: purge and read as absent.
+      if (file.existsSync()) file.deleteSync();
+      return null;
+    }
+    return doc;
+  }
+
+  /// The asynchronous face of [readRaw]: the same envelope decode and
+  /// retention purge over non-blocking file I/O.
+  Future<StoredDocument?> _readRawAsync(Type entityType, String id) async {
+    final file = _fileFor(entityType, id);
+    if (!await file.exists()) return null;
+    final doc = _decodeEnvelope(await file.readAsString(), id);
+    if (!_withinRetention(entityType, doc.storedAt)) {
+      if (await file.exists()) await file.delete();
+      return null;
+    }
+    return doc;
+  }
+
+  Stream<StoredDocument> _readAllRawAsync(Type entityType) async* {
+    final dir = Directory('${_root.path}/${entityType.toString()}');
+    if (!await dir.exists()) return;
+    await for (final entity in dir.list()) {
+      if (entity is! File || !entity.path.endsWith('.json')) continue;
+      final name = entity.uri.pathSegments.last;
+      final id = Uri.decodeComponent(
+        name.substring(0, name.length - '.json'.length),
+      );
+      final doc = await _readRawAsync(entityType, id);
+      if (doc != null) yield doc;
+    }
+  }
+
+  StoredDocument _decodeEnvelope(String source, String id) {
+    final decoded = jsonDecode(source) as Map;
     final version = (decoded['v'] as num?)?.toInt() ?? schemaVersion;
     final storedAt = DateTime.fromMillisecondsSinceEpoch(
       (decoded['storedAt'] as num?)?.toInt() ?? 0,
     );
     final rawDoc = Map<String, Object?>.from(decoded['doc'] as Map);
-    final migrated = _migrate(rawDoc, version);
-    final retained = _withinRetention(entityType, storedAt);
-    if (!retained) {
-      // Past retention: purge and read as absent.
-      if (file.existsSync()) file.deleteSync();
-      return null;
-    }
-    return StoredDocument(id: id, wire: migrated, storedAt: storedAt);
+    return StoredDocument(
+      id: id,
+      wire: _migrate(rawDoc, version),
+      storedAt: storedAt,
+    );
   }
 
   @override
