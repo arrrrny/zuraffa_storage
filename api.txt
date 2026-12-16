@@ -69,7 +69,8 @@ package:zuraffa_storage/zuraffa_storage.dart:
     descriptor (getter: ZorphyEntityDescriptor<T>)
     store (getter: ZfaStore)
     batch (method: Future<Result<ZfaStoreMutation, AppFailure>> Function(void Function(ZfaStoreBatch)))
-    decode (method: Future<Result<T, AppFailure>> Function(Map<String, Object?>))
+    compareAndSet (method: Future<Result<T?, AppFailure>> Function(Object, bool Function(T?), T Function(T?)))
+    decode (method: Future<Result<T, AppFailure>> Function(Map<String, Object?>, {ZfaComputePool? computePool}))
     delete (method: Future<Result<bool, AppFailure>> Function(Object))
     dispose (method: Future<void> Function())
     load (method: Future<Result<List<T>, AppFailure>> Function())
@@ -82,6 +83,7 @@ package:zuraffa_storage/zuraffa_storage.dart:
     readRetained (method: StoredDocument? Function(String))
     upsert (method: Future<Result<T, AppFailure>> Function(T))
     watch (method: Stream<List<T>> Function({ZorphyFilter<T>? where}))
+    watchQuery (method: Stream<List<T>> Function(ZfaQuery<T>, {Duration debounce = Duration(seconds: 0)}))
   Freshness (enum):
     fresh (enum constant: Freshness)
     missing (enum constant: Freshness)
@@ -387,6 +389,18 @@ package:zuraffa_storage/zuraffa_storage.dart:
     readAllRaw (method: Iterable<StoredDocument> Function(Type))
     readRaw (method: StoredDocument? Function(Type, String))
     remove (method: Future<void> Function(Type, String))
+  ZfaMediaCacheProvider (class extends Object implements ZfaMediaCacheService, final):
+    new (constructor: ZfaMediaCacheProvider Function({DateTime Function()? clock, ZfaComputePool computePool = InlineComputePool(), required String directory, required int maxBytes, required int maxEntries, Duration? ttl}))
+    entryCount (getter: int)
+    maxBytes (getter: int)
+    maxEntries (getter: int)
+    ttl (getter: Duration?)
+    usedBytes (getter: int)
+    clear (method: Future<Result<void, AppFailure>> Function({ZfaContext? context}))
+    evictExpired (method: Future<Result<int, AppFailure>> Function({ZfaContext? context}))
+    getOrFetch (method: Future<Result<CachedAsset, AppFailure>> Function(Uri, {String? contentType, ZfaContext? context, required Future<Result<List<int>, AppFailure>> Function() fetch}))
+    open (method: Future<Result<void, AppFailure>> Function())
+    prefetch (method: Future<Result<int, AppFailure>> Function(Iterable<Uri>, {ZfaContext? context, required Future<Result<List<int>, AppFailure>> Function(Uri) fetch}))
   ZfaPersistencePolicy (class extends Object):
     new (constructor: ZfaPersistencePolicy Function({DateTime Function()? clock, WriteFaultInjector? fault, Map<Type, Duration> retentions = {}, Map<Type, Duration> ttls = {}}))
     fault (getter: WriteFaultInjector?)
@@ -409,6 +423,7 @@ dart:core:
   StackTrace (referenced)
   String (referenced)
   Type (referenced)
+  Uri (referenced)
   bool (referenced)
   int (referenced)
 dart:typed_data:
@@ -431,24 +446,29 @@ package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.1):
   ZorphyFilter (referenced)
 package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.1):
   ZorphyWireMode (referenced)
-package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/durable/cache/zfa_media_cache_service.dart (^8.0.0-dev.41):
+  CachedAsset (referenced)
+  ZfaMediaCacheService (referenced)
+package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.41):
   ZfaBootstrapBuilder (referenced)
   ZfaModule (referenced)
-package:zuraffa_core/src/durable/store/zfa_query.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/durable/store/zfa_query.dart (^8.0.0-dev.41):
   ZfaQuery (referenced)
-package:zuraffa_core/src/durable/store/zfa_store.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/durable/store/zfa_store.dart (^8.0.0-dev.41):
   ZfaStore (referenced)
   ZfaStoreBatch (referenced)
   ZfaStoreMutation (referenced)
-package:zuraffa_core/src/durable/store/zfa_store_adapter.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/durable/store/zfa_store_adapter.dart (^8.0.0-dev.41):
   ZfaStoreAdapter (referenced)
-package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.41):
   ZfaTypeRegistry (referenced)
-package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.41):
   ZfaContext (referenced)
-package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.41):
   AppFailure (referenced)
-package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.40):
+package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.41):
   Result (referenced)
+package:zuraffa_core/src/runtime/service/zfa_compute_pool.dart (^8.0.0-dev.41):
+  ZfaComputePool (referenced)
 package:zuraffa_minio/src/minio_errors.dart (^7.6.1):
   MinioS3Error (referenced)

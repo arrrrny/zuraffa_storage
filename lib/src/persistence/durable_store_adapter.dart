@@ -70,6 +70,18 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   final StreamController<Object?> _changes =
       StreamController<Object?>.broadcast(sync: true);
 
+  /// The tail of the compareAndSet queue: each call starts only after every
+  /// earlier one settled, so no two CAS bodies interleave.
+  Future<void> _casTail = Future<void>.value();
+
+  /// Runs [action] after the queued compareAndSet before it settled.
+  Future<R> _serialized<R>(Future<R> Function() action) {
+    final previous = _casTail;
+    final next = previous.then((_) => action());
+    _casTail = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+
   @override
   ZorphyEntityDescriptor<T> get descriptor => _descriptor;
 
@@ -138,9 +150,28 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     }
   }
 
+  /// Decodes a persisted wire row, optionally off the main isolate.
+  ///
+  /// [computePool] is the Layer 3 offload hook (zuraffa_core#349): when given,
+  /// the same pure strict decode runs through [ZfaComputePool.run], so an
+  /// isolate-backed provider keeps a large document off the UI isolate. A
+  /// `null` pool decodes inline, and [InlineComputePool] keeps a proof
+  /// deterministic.
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
-    return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) async {
+    final pool = computePool;
+    if (pool == null) {
+      return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
+    }
+    final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
+      raw,
+      (wire) =>
+          _store.decode<T>(_descriptor, wire, mode: ZorphyWireMode.strict),
+    );
+    return outcome.fold((decoded) => decoded, Err<T, AppFailure>.new);
   }
 
   @override
@@ -212,6 +243,88 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     } on Object catch (error, stackTrace) {
       return Result<bool, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
+  }
+
+  /// Atomically replaces the entity stored under [key] when [predicate]
+  /// accepts the current value.
+  ///
+  /// The durable backend, not the mirror, is the source of the current value:
+  /// a fresh adapter has an empty mirror, so a mirror read would answer `null`
+  /// for a record disk holds. Calls on one adapter are serialized, so the
+  /// read-check-write of one call has no other compareAndSet interleaved: two
+  /// racers through this adapter can never both observe the same current
+  /// value and both write. Across adapters or isolates the backend cannot
+  /// express a conditional write, so that case is the backend's contract.
+  /// [next] must return an entity keyed by [key] (code `store.cas.key`
+  /// otherwise), and a throwing [predicate] or [next] answers code
+  /// `store.cas.invalid`, matching the core adapters.
+  @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) {
+    return _serialized(() => _compareAndSet(key, predicate, next));
+  }
+
+  Future<Result<T?, AppFailure>> _compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    final T? current;
+    try {
+      final retained = _backend.readRaw(T, _idOfKey(key));
+      if (retained == null || _isPastTtl(retained.storedAt)) {
+        current = null;
+      } else {
+        switch (_store.decode<T>(_descriptor, retained.wire)) {
+          case Ok(:final value):
+            current = value;
+          case Err(:final failure):
+            return Result<T?, AppFailure>.err(failure);
+        }
+      }
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+
+    final T replacement;
+    try {
+      if (!predicate(current)) {
+        return Ok<T?, AppFailure>(null);
+      }
+      replacement = next(current);
+    } on Object catch (error) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message: 'compareAndSet failed: $error',
+          code: 'store.cas.invalid',
+        ),
+      );
+    }
+
+    if (zfaPrincipalKeyDigest(
+          _descriptor,
+          _descriptor.zfaPrincipalKeyOf(replacement),
+        ) !=
+        zfaPrincipalKeyDigest(_descriptor, key)) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'compareAndSet under "$key" built a ${_descriptor.typeName} '
+              'keyed elsewhere',
+          code: 'store.cas.key',
+        ),
+      );
+    }
+
+    try {
+      await persistEntity(replacement);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+    return Ok<T?, AppFailure>(replacement);
   }
 
   @override
@@ -310,6 +423,101 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     return controller.stream;
   }
 
+  /// A backpressured live view of [query]'s window (issue #345).
+  ///
+  /// The kernel store owns the scoped recomputation: [ZfaStore.watchQuery]
+  /// subscribes only to the query's index/type scopes, so a mutation outside
+  /// them never re-evaluates the window. On top of it this stream:
+  ///
+  /// * emits the current window on listen;
+  /// * collapses changes while the subscription is paused into one pending
+  ///   re-evaluation, delivered on resume;
+  /// * folds a burst inside [debounce] into one emission;
+  /// * drops a re-evaluation equal to the last emission.
+  ///
+  /// [query] must be built against this adapter's [store] (as [query] builds
+  /// it). Cancelling the subscription disposes the underlying watch.
+  @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) {
+    late final StreamController<List<T>> controller;
+    ZfaWatch<List<T>>? watch;
+    void Function()? stop;
+    Timer? timer;
+    List<T>? last;
+    var pending = false;
+
+    void emit() {
+      timer = null;
+      if (controller.isClosed) return;
+      if (controller.isPaused) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      final next = watch!.value;
+      final previous = last;
+      if (previous != null && _sameEntities(previous, next)) return;
+      last = next;
+      controller.add(next);
+    }
+
+    void schedule() {
+      timer?.cancel();
+      if (debounce == Duration.zero) {
+        emit();
+        return;
+      }
+      timer = Timer(debounce, emit);
+    }
+
+    void detach() {
+      timer?.cancel();
+      timer = null;
+      stop?.call();
+      stop = null;
+      watch?.dispose();
+      watch = null;
+    }
+
+    controller = StreamController<List<T>>(
+      onListen: () {
+        if (_disposed) {
+          unawaited(controller.close());
+          return;
+        }
+        watch = _store.watchQuery(query);
+        stop = _store.onChange(schedule);
+        emit();
+      },
+      onResume: () {
+        if (pending) emit();
+      },
+      onCancel: () {
+        _queryWatches.remove(controller);
+        detach();
+      },
+    );
+    _queryWatches.add(controller);
+    return controller.stream;
+  }
+
+  bool _sameEntities(List<T> a, List<T> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) return false;
+    }
+    return true;
+  }
+
+  /// The live [watchQuery] controllers, closed by [dispose]: a listener
+  /// awaiting the next window would otherwise wait forever on a store that
+  /// is gone.
+  final Set<StreamController<List<T>>> _queryWatches =
+      <StreamController<List<T>>>{};
+
   @override
   Future<Result<List<T>, AppFailure>> load() async {
     try {
@@ -365,6 +573,12 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    // Bounded closes: a paused subscription defers its done event forever, so
+    // the closes are not awaited one by one.
+    for (final controller in _queryWatches) {
+      unawaited(controller.close());
+    }
+    _queryWatches.clear();
     await _changes.close();
     _store.dispose();
   }

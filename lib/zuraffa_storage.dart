@@ -10,6 +10,7 @@ export 'src/artifacts/artifact_store.dart';
 export 'src/documents/listing_document.dart';
 export 'src/documents/price_snapshot_document.dart';
 export 'src/documents/seller_scope.dart';
+export 'src/media/media_cache_provider.dart';
 export 'src/minio_artifact_hook.dart';
 export 'src/minio_client.dart';
 export 'src/minio_upload_hook.dart';

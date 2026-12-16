@@ -26,6 +26,18 @@ v8 lockstep alignment and resource-integrity hardening (issue #14).
   `.github/workflows/mutation.yml` runs the sweep in shards and aggregates the
   evidence. `test/release/mutation_scope_inventory_test.dart` keeps the scope
   exactly the hand-written sources.
+- Media cache (issue #16, `zuraffa_core#349`): `ZfaMediaCacheProvider` is the
+  disk-bounded LRU `ZfaMediaCacheService` provider over one local directory.
+  `maxBytes` and `maxEntries` are enforced together, a `ttl` expires entries
+  (an exact-boundary entry is fresh), a fresh hit never fetches, `prefetch`
+  warms the cache offline and `evictExpired` reclaims. The index is durable,
+  atomic and self-healing (orphans reaped, drifted rows dropped, a corrupt
+  index rebuilt), and every disk step runs through an injected
+  `ZfaComputePool` (`InlineComputePool` keeps proofs deterministic).
+- v8 dev.41 lockstep (issue #16): `zuraffa_core: ^8.0.0-dev.41`, and both
+  `DurableDocumentAdapter` and `SqliteStoreAdapter` implement the new
+  `decode(computePool:)` (compute-pool-backed decode), `compareAndSet`
+  (atomic in the SQLite adapter) and `watchQuery` members.
 
 ## 8.0.0-dev.33 - 2026-12-13
 
