@@ -200,6 +200,12 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     final T replacement;
     try {
       if (!predicate(current)) {
+        // A refusal proves the hot view may be wrong: when the durable row
+        // disagrees with it, reconcile before answering so a later read does
+        // not keep the stale value.
+        if (observed != null && _store.read<T>(_descriptor, key) != current) {
+          await _refreshFromRows(key);
+        }
         return Result<T?, AppFailure>.ok(null);
       }
       replacement = next(current);

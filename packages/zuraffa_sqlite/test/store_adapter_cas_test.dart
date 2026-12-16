@@ -138,16 +138,14 @@ void main() {
 
   Future<Product?> stored(String id) async {
     final db = sqlite3.open(dbPath);
+    final adapter = SqliteStoreAdapter<Product>(
+      ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[Product.descriptor]),
+      ),
+      Product.descriptor,
+      rows: SqliteStoreRows(database: db),
+    );
     try {
-      final adapter = SqliteStoreAdapter<Product>(
-        ZfaStore(
-          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-            Product.descriptor,
-          ]),
-        ),
-        Product.descriptor,
-        rows: SqliteStoreRows(database: db),
-      );
       await adapter.load();
       final key = Product.descriptor.zfaPrincipalKeyOf(
         Product.fromTrusted(id: id, name: 'probe', price: 0),
@@ -155,6 +153,7 @@ void main() {
       final result = await adapter.read(key);
       return result.valueOrNull;
     } finally {
+      await adapter.dispose();
       db.close();
     }
   }
@@ -174,17 +173,22 @@ void main() {
 
   test('two isolates racing a replace: exactly one wins', () async {
     final seedDb = sqlite3.open(dbPath);
-    final seedAdapter = SqliteStoreAdapter<Product>(
-      ZfaStore(
-        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[Product.descriptor]),
-      ),
-      Product.descriptor,
-      rows: SqliteStoreRows(database: seedDb),
-    );
-    await seedAdapter.upsert(
-      Product.fromTrusted(id: 'p-replace', name: 'before', price: 0.5),
-    );
-    seedDb.close();
+    try {
+      final seedAdapter = SqliteStoreAdapter<Product>(
+        ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            Product.descriptor,
+          ]),
+        ),
+        Product.descriptor,
+        rows: SqliteStoreRows(database: seedDb),
+      );
+      await seedAdapter.upsert(
+        Product.fromTrusted(id: 'p-replace', name: 'before', price: 0.5),
+      );
+    } finally {
+      seedDb.close();
+    }
 
     final results = await race(replaceId: 'p-replace');
     final winners = results.fold<int>(0, (sum, result) => sum + result.wins);

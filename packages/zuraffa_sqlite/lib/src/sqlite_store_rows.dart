@@ -68,7 +68,7 @@ final class SqliteStoreRows {
   }
 
   /// Writes [row] under [key] in [collection] only while the stored wire text
-  /// still equals [expectedWire] (an `null` [expectedWire] requires the row to
+  /// still equals [expectedWire] (a `null` [expectedWire] requires the row to
   /// still be absent), answering whether the write landed.
   ///
   /// The observation check and the write are ONE SQL statement, so two
