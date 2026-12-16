@@ -125,4 +125,42 @@ void main() {
       expect(adapter.query().all().map((e) => e.id), <String>['p-0']);
     });
   });
+
+  group('SqliteDurableStorage conditional acquire', () {
+    test('two handles on one database: only one tryAcquire wins', () async {
+      final db = sqlite3.openInMemory();
+      addTearDown(db.close);
+      final first = await SqliteDurableStorage.attach(db);
+      final second = await SqliteDurableStorage.attach(db);
+      addTearDown(first.close);
+      addTearDown(second.close);
+
+      ZfaTaskRecord candidate(String owner) => ZfaTaskRecord.fromTrusted(
+        taskId: 't-race',
+        taskName: 'task',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const <String, Object?>{},
+        ownerId: owner,
+        leaseExpiresAtMillis: 60000,
+      );
+
+      final firstWon = await first.tryAcquire(
+        candidate('owner-a'),
+        nowMillis: 0,
+      );
+      final secondWon = await second.tryAcquire(
+        candidate('owner-b'),
+        nowMillis: 0,
+      );
+
+      expect(firstWon, isTrue);
+      expect(
+        secondWon,
+        isFalse,
+        reason: 'a second handle must not win the same live lease',
+      );
+      expect((await first.loadTask('t-race'))!.ownerId, 'owner-a');
+    });
+  });
 }

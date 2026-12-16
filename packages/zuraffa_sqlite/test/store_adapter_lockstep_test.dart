@@ -199,7 +199,7 @@ void main() {
         ),
       );
 
-      expect(result.errorOrNull?.code, 'store.cas.failed');
+      expect(result.errorOrNull?.code, 'store.cas.unsupported');
       expect((await adapter.read('p-1')).valueOrNull?.name, 'product-1');
     });
 
@@ -214,7 +214,7 @@ void main() {
           (current) => product(9),
         );
 
-        expect(result.errorOrNull?.code, 'store.cas.failed');
+        expect(result.errorOrNull?.code, 'store.cas.unsupported');
         expect((await adapter.read('p-9')).valueOrNull, isNull);
       },
     );

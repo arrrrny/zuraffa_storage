@@ -49,6 +49,58 @@ final class SqliteStoreRows {
     );
   }
 
+  /// The exact stored wire text and its decoded row under [key] in
+  /// [collection], or `null` when no row is stored there.
+  ///
+  /// The wire text is returned verbatim so a conditional write can guard on
+  /// the very bytes it observed.
+  Future<({String wire, Map<String, Object?> row})?> observe(
+    String collection,
+    Object key,
+  ) async {
+    final rows = database.select(
+      'SELECT wire FROM store_rows WHERE collection = ? AND key = ?',
+      <Object?>[collection, jsonEncode(key)],
+    );
+    if (rows.isEmpty) return null;
+    final wire = rows.first['wire']! as String;
+    return (wire: wire, row: _decodeWire(wire));
+  }
+
+  /// Writes [row] under [key] in [collection] only while the stored wire text
+  /// still equals [expectedWire] (a `null` [expectedWire] requires the row to
+  /// still be absent), answering whether the write landed.
+  ///
+  /// The observation check and the write are ONE SQL statement, so two
+  /// connections racing on the same key can never both win: the loser's
+  /// statement matches no row and writes nothing.
+  Future<bool> putIfUnchanged(
+    String collection,
+    Object key,
+    String? expectedWire,
+    Map<String, Object?> row,
+  ) async {
+    final encodedKey = jsonEncode(key);
+    final encoded = jsonEncode(row);
+    final ResultSet changed;
+    if (expectedWire == null) {
+      changed = database.select(
+        'INSERT INTO store_rows (collection, key, wire) VALUES (?, ?, ?) '
+        'ON CONFLICT(collection, key) DO NOTHING '
+        'RETURNING seq',
+        <Object?>[collection, encodedKey, encoded],
+      );
+    } else {
+      changed = database.select(
+        'UPDATE store_rows SET wire = ? '
+        'WHERE collection = ? AND key = ? AND wire = ? '
+        'RETURNING seq',
+        <Object?>[encoded, collection, encodedKey, expectedWire],
+      );
+    }
+    return changed.isNotEmpty;
+  }
+
   /// Persists [row] under [key] in [collection] only while the stored wire
   /// equals [expected] (a `null` [expected] requires the row to be absent),
   /// answering whether the write landed. Run it inside [transaction]: the

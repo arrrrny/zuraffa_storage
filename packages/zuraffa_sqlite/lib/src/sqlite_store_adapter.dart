@@ -137,6 +137,132 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     return Result<T, AppFailure>.ok(next);
   }
 
+  /// One atomic conditional write over the rows driver.
+  ///
+  /// The predicate and the next builder are Dart callbacks, so the observed
+  /// row is read first, both run against it, and the write is then guarded by
+  /// that exact observation: [SqliteStoreRows.putIfUnchanged] performs the
+  /// check and the write as ONE SQL statement. A racing writer (another
+  /// isolate or process) that changed the row in between makes the guarded
+  /// statement match nothing, so it writes nothing and this answers [Ok] with
+  /// `null` exactly like a refusal.
+  @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    final String keyDigest;
+    try {
+      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _casFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+
+    final ({String wire, Map<String, Object?> row})? observed;
+    try {
+      observed = await _rows.observe(_descriptor.typeName, key);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _casFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+
+    final T? current;
+    if (observed == null) {
+      current = null;
+    } else {
+      final decoded = _store.decode<T>(
+        _descriptor,
+        observed.row,
+        mode: ZorphyWireMode.strict,
+      );
+      switch (decoded) {
+        case Ok(:final value):
+          current = value;
+        case Err(:final failure):
+          return Result<T?, AppFailure>.err(failure);
+      }
+    }
+
+    final T replacement;
+    try {
+      if (!predicate(current)) {
+        // A refusal proves the hot view may be wrong: when the durable row
+        // disagrees with it, reconcile before answering so a later read does
+        // not keep the stale value.
+        if (observed != null && _store.read<T>(_descriptor, key) != current) {
+          await _refreshFromRows(key);
+        }
+        return Result<T?, AppFailure>.ok(null);
+      }
+      replacement = next(current);
+      if (keyDigest !=
+          zfaPrincipalKeyDigest(
+            _descriptor,
+            _descriptor.zfaPrincipalKeyOf(replacement),
+          )) {
+        return Result<T?, AppFailure>.err(
+          AppFailure.storage(
+            message:
+                'compareAndSet under "$key" built a '
+                '${_descriptor.typeName} keyed elsewhere',
+            code: 'store.cas.key',
+          ),
+        );
+      }
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _casFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.invalid',
+        ),
+      );
+    }
+
+    final bool written;
+    try {
+      written = await _rows.putIfUnchanged(
+        _descriptor.typeName,
+        key,
+        observed?.wire,
+        _descriptor.toWire(replacement),
+      );
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _casFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+    if (!written) {
+      // Lost the race: the winner's row is the truth now, so the hot view is
+      // refreshed from it before answering the refusal.
+      await _refreshFromRows(key);
+      return Result<T?, AppFailure>.ok(null);
+    }
+    _store.upsert<T>(_descriptor, replacement);
+    _notify();
+    return Result<T?, AppFailure>.ok(replacement);
+  }
+
   @override
   Future<Result<bool, AppFailure>> delete(Object key) async {
     final previous = _store.read<T>(_descriptor, key);
@@ -160,103 +286,6 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         ),
       );
     }
-  }
-
-  /// Atomically replaces the entity stored under [key] when [predicate] accepts the current value.
-  ///
-  /// The hot store is the current-value source and the rows driver the durable commit: the store is swapped first and the replacement then committed conditionally, so a caller that loses a cross-isolate race gets `null` and the hot store is resynced from disk. [next] must return an entity keyed by [key] (code `store.cas.key`), and a throwing [predicate] or [next] answers `store.cas.invalid`, matching the core adapters.
-  @override
-  Future<Result<T?, AppFailure>> compareAndSet(
-    Object key,
-    bool Function(T? current) predicate,
-    T Function(T? current) next,
-  ) async {
-    final String keyDigest;
-    final T? current;
-    try {
-      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
-      current = _store.read<T>(_descriptor, key);
-    } on Object catch (error, stackTrace) {
-      return Result<T?, AppFailure>.err(
-        AppFailure.storage(
-          message:
-              'compareAndSet failed: '
-              '${AppFailure.from(error, stackTrace).message}',
-          code: 'store.cas.unsupported',
-        ),
-      );
-    }
-    final T replacement;
-    try {
-      if (!predicate(current)) {
-        return Result<T?, AppFailure>.ok(null);
-      }
-      replacement = next(current);
-      if (zfaPrincipalKeyDigest(
-            _descriptor,
-            _descriptor.zfaPrincipalKeyOf(replacement),
-          ) !=
-          keyDigest) {
-        return Result<T?, AppFailure>.err(
-          AppFailure.storage(
-            message:
-                'compareAndSet under "$key" built a ${_descriptor.typeName} '
-                'keyed elsewhere',
-            code: 'store.cas.key',
-          ),
-        );
-      }
-      // The atomic section: the store swap is synchronous and there is no
-      // suspension point between the predicate's read and this write, so of
-      // many racing compareAndSet calls exactly one passes and writes; the
-      // rest re-read the winner and their predicate refuses.
-      _store.upsert<T>(_descriptor, replacement);
-    } on Object catch (error, stackTrace) {
-      return Result<T?, AppFailure>.err(
-        AppFailure.storage(
-          message:
-              'compareAndSet failed: '
-              '${AppFailure.from(error, stackTrace).message}',
-          code: 'store.cas.invalid',
-        ),
-      );
-    }
-    final rowKey = _descriptor.zfaPrincipalKeyOf(replacement);
-    var committed = false;
-    try {
-      await _rows.transaction(() async {
-        committed = await _rows.compareAndPut(
-          _descriptor.typeName,
-          rowKey,
-          current == null ? null : _descriptor.toWire(current),
-          _descriptor.toWire(replacement),
-        );
-      });
-    } on Object catch (error, stackTrace) {
-      // The row write failed after the hot store had already swapped: put the
-      // pre-swap value back so memory and disk agree on the error path.
-      if (current == null) {
-        _store.delete<T>(_descriptor, key);
-      } else {
-        _store.upsert<T>(_descriptor, current);
-      }
-      return Result<T?, AppFailure>.err(
-        AppFailure.storage(
-          message:
-              'compareAndSet failed: '
-              '${AppFailure.from(error, stackTrace).message}',
-          code: 'store.cas.failed',
-        ),
-      );
-    }
-    if (!committed) {
-      // Another writer won the race: the durable row is theirs, so the hot
-      // store follows disk instead of keeping this call's swap.
-      await _resync(<String>[_descriptor.typeName]);
-      return Result<T?, AppFailure>.ok(null);
-    }
-    _notify();
-    return Result<T?, AppFailure>.ok(replacement);
   }
 
   /// Applies [mutations] as one store change, then persists exactly the writes the commit reports.
@@ -565,4 +594,37 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       // Best effort: the caller still sees the flush failure.
     }
   }
+
+  /// Re-reads the row under [key] from the rows driver into the hot store
+  /// after a lost compare-and-set race, so the loser's later reads see what
+  /// the winner wrote instead of its own stale observation.
+  Future<void> _refreshFromRows(Object key) async {
+    try {
+      final observed = await _rows.observe(_descriptor.typeName, key);
+      if (observed == null) {
+        _store.delete<T>(_descriptor, key);
+        return;
+      }
+      final decoded = _store.decode<T>(
+        _descriptor,
+        observed.row,
+        mode: ZorphyWireMode.strict,
+      );
+      if (decoded case Ok(:final value)) {
+        _store.upsert<T>(_descriptor, value);
+      }
+    } on Object {
+      // Best effort: the lost race already answers Ok(null).
+    }
+  }
+
+  AppFailure _casFailure(
+    String operation,
+    Object error,
+    StackTrace stackTrace, {
+    required String code,
+  }) => AppFailure.storage(
+    message: '$operation: ${AppFailure.from(error, stackTrace).message}',
+    code: code,
+  );
 }
