@@ -31,6 +31,9 @@ for the full migration map.
   `Zuraffa.registerArtifactHook`
 - `MinioUploadHook` — failure-artifact upload wiring for the same hook
   registry
+- `ZfaMediaCacheProvider` — a disk-bounded LRU `ZfaMediaCacheService`
+  (max bytes + max entries, TTL, offline prefetch) whose every disk step runs
+  through an injected `ZfaComputePool` (issue #16)
 - **v8 persistence boundary** (issue #2) — `ZfaPersistenceAdapter` backends
   (`InMemoryZfaPersistenceAdapter`, `LocalFileZfaPersistenceAdapter`) with an
   injected clock, per-document TTL + retention, atomic commits, schema
@@ -44,7 +47,7 @@ for the full migration map.
 dart pub add zuraffa_storage
 ```
 
-Requires `zuraffa_core: ^8.0.0-dev.40`.
+Requires `zuraffa_core: ^8.0.0-dev.41`.
 
 ## Usage
 
@@ -65,7 +68,7 @@ import 'package:zuraffa_storage/zuraffa_storage.dart';
 This repository is a standalone split from the core `zuraffa` monorepo
 (issue [#1690](https://github.com/arrrrny/zuraffa/issues/1690) §4) with full
 git history preserved. Its `pubspec.yaml` declares a hosted
-`zuraffa_core: ^8.0.0-dev.40` constraint — the published kernel version
+`zuraffa_core: ^8.0.0-dev.41` constraint — the published kernel version
 resolves the dependency, with no local `dependency_overrides`.
 
 The v8 documents `Listing` / `PriceSnapshot` are generated `@ZorphyEntity`

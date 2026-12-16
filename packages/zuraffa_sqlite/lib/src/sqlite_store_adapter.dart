@@ -51,10 +51,24 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     );
   }
 
-  /// Decodes a persisted wire row through the schema-migration seam and the strict boundary: a key the entity does not declare is a boundary violation, not an ignored extra.
+  /// Decodes a persisted wire row through the schema-migration seam and the strict boundary, optionally off the main isolate.
+  ///
+  /// [computePool] is the Layer 3 offload hook (zuraffa_core#349): when given, the same pure strict decode runs through [ZfaComputePool.run]; a `null` pool decodes inline, and [InlineComputePool] keeps a proof deterministic.
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
-    return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) async {
+    final pool = computePool;
+    if (pool == null) {
+      return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
+    }
+    final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
+      raw,
+      (wire) =>
+          _store.decode<T>(_descriptor, wire, mode: ZorphyWireMode.strict),
+    );
+    return outcome.fold((decoded) => decoded, Err<T, AppFailure>.new);
   }
 
   @override
@@ -148,6 +162,88 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     }
   }
 
+  /// Atomically replaces the entity stored under [key] when [predicate] accepts the current value.
+  ///
+  /// The hot store is the current-value source and the rows driver the durable commit: the replacement is persisted before the store is swapped, so a failed row write leaves memory and disk agreeing. [next] must return an entity keyed by [key] (code `store.cas.key`), and a throwing [predicate] or [next] answers `store.cas.invalid`, matching the core adapters.
+  @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    final String keyDigest;
+    final T? current;
+    try {
+      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
+      current = _store.read<T>(_descriptor, key);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'compareAndSet failed: '
+              '${AppFailure.from(error, stackTrace).message}',
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+    final T replacement;
+    try {
+      if (!predicate(current)) {
+        return Result<T?, AppFailure>.ok(null);
+      }
+      replacement = next(current);
+      if (zfaPrincipalKeyDigest(
+            _descriptor,
+            _descriptor.zfaPrincipalKeyOf(replacement),
+          ) !=
+          keyDigest) {
+        return Result<T?, AppFailure>.err(
+          AppFailure.storage(
+            message:
+                'compareAndSet under "$key" built a ${_descriptor.typeName} '
+                'keyed elsewhere',
+            code: 'store.cas.key',
+          ),
+        );
+      }
+      // The atomic section: the store swap is synchronous and there is no
+      // suspension point between the predicate's read and this write, so of
+      // many racing compareAndSet calls exactly one passes and writes; the
+      // rest re-read the winner and their predicate refuses.
+      _store.upsert<T>(_descriptor, replacement);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'compareAndSet failed: '
+              '${AppFailure.from(error, stackTrace).message}',
+          code: 'store.cas.invalid',
+        ),
+      );
+    }
+    try {
+      await _persist(replacement);
+    } on Object catch (error, stackTrace) {
+      // The row write failed after the hot store had already swapped: put the
+      // pre-swap value back so memory and disk agree on the error path.
+      if (current == null) {
+        _store.delete<T>(_descriptor, key);
+      } else {
+        _store.upsert<T>(_descriptor, current);
+      }
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'compareAndSet failed: '
+              '${AppFailure.from(error, stackTrace).message}',
+          code: 'store.cas.failed',
+        ),
+      );
+    }
+    _notify();
+    return Result<T?, AppFailure>.ok(replacement);
+  }
+
   /// Applies [mutations] as one store change, then persists exactly the writes the commit reports.
   @override
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
@@ -219,11 +315,106 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     return controller.stream;
   }
 
-  /// Closes the mutation stream; a disposed adapter serves no watchers.
+  /// A backpressured live view of [query]'s window (issue #345).
+  ///
+  /// [ZfaStore.watchQuery] owns the scoped recomputation; this stream adds the
+  /// contract around it: the current window on listen, a single pending
+  /// re-evaluation while paused (delivered on resume), [debounce] folding a
+  /// burst, and a re-evaluation equal to the last emission dropped. [query]
+  /// must be built against this adapter's store. Cancelling the subscription
+  /// disposes the underlying watch.
   @override
-  Future<void> dispose() {
-    return _changes.close();
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) {
+    late final StreamController<List<T>> controller;
+    ZfaWatch<List<T>>? watch;
+    void Function()? stop;
+    Timer? timer;
+    List<T>? last;
+    var pending = false;
+
+    void emit() {
+      timer = null;
+      if (controller.isClosed) return;
+      if (controller.isPaused) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      final next = watch!.value;
+      final previous = last;
+      if (previous != null && _sameEntities(previous, next)) return;
+      last = next;
+      controller.add(next);
+    }
+
+    void schedule() {
+      timer?.cancel();
+      if (debounce == Duration.zero) {
+        emit();
+        return;
+      }
+      timer = Timer(debounce, emit);
+    }
+
+    void detach() {
+      timer?.cancel();
+      timer = null;
+      stop?.call();
+      stop = null;
+      watch?.dispose();
+      watch = null;
+    }
+
+    controller = StreamController<List<T>>(
+      onListen: () {
+        if (_disposed) {
+          unawaited(controller.close());
+          return;
+        }
+        watch = _store.watchQuery(query);
+        stop = _store.onChange(schedule);
+        emit();
+      },
+      onResume: () {
+        if (pending) emit();
+      },
+      onCancel: () {
+        _queryWatches.remove(controller);
+        detach();
+      },
+    );
+    _queryWatches.add(controller);
+    return controller.stream;
   }
+
+  bool _sameEntities(List<T> a, List<T> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) return false;
+    }
+    return true;
+  }
+
+  /// The live [watchQuery] controllers, closed by [dispose].
+  final Set<StreamController<List<T>>> _queryWatches =
+      <StreamController<List<T>>>{};
+
+  /// Closes the mutation stream and every live query watch; a disposed adapter serves no watchers.
+  @override
+  Future<void> dispose() async {
+    _disposed = true;
+    // Bounded closes: a paused subscription defers its done event forever.
+    for (final controller in _queryWatches) {
+      unawaited(controller.close());
+    }
+    _queryWatches.clear();
+    await _changes.close();
+  }
+
+  bool _disposed = false;
 
   void _notify() {
     if (_changes.isClosed) return;

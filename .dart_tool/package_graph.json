@@ -171,7 +171,7 @@
     },
     {
       "name": "zuraffa_core",
-      "version": "8.0.0-dev.40",
+      "version": "8.0.0-dev.41",
       "dependencies": [
         "logging",
         "meta",

@@ -15,7 +15,7 @@ dependencies:
   # maintained fork of the abandoned minio package (xml 7 compatible)
   zuraffa_minio: ^7.6.1
   logging: ^1.3.0
-  zuraffa_core: ^8.0.0-dev.40
+  zuraffa_core: ^8.0.0-dev.41
   # generated @ZorphyEntity document parts import this at runtime
   zorphy_annotation: ^3.9.1
 

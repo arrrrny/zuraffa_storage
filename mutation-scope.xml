@@ -27,6 +27,7 @@
     <file>lib/src/documents/listing_document.dart</file>
     <file>lib/src/documents/price_snapshot_document.dart</file>
     <file>lib/src/documents/seller_scope.dart</file>
+    <file>lib/src/media/media_cache_provider.dart</file>
     <file>lib/src/minio_artifact_hook.dart</file>
     <file>lib/src/minio_client.dart</file>
     <file>lib/src/minio_upload_hook.dart</file>
