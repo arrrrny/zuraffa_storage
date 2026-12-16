@@ -27,6 +27,7 @@
     <file>lib/src/documents/listing_document.dart</file>
     <file>lib/src/documents/price_snapshot_document.dart</file>
     <file>lib/src/documents/seller_scope.dart</file>
+    <file>lib/src/media/media_cache_provider.dart</file>
     <file>lib/src/minio_artifact_hook.dart</file>
     <file>lib/src/minio_client.dart</file>
     <file>lib/src/minio_upload_hook.dart</file>
@@ -138,5 +139,18 @@
       201-code-unit preview test in test/minio_artifact_hook_test.dart.
     -->
     <regex pattern="result\.length >= _metadataPreviewLength"/>
+    <!--
+      Equivalent mutant (DurableDocumentAdapter.watch, durable_store_adapter.dart):
+      `_queryWatches.remove(controller)` in onCancel only prunes the set that
+      dispose reads. The subscription is already cancelled when onCancel runs,
+      so the `close()` dispose would still issue is a no-op (StreamController
+      close is idempotent and answers the same done future), and no listener
+      remains to observe any difference. The live resources are released by
+      `detach()` beside it, pinned by 'cancelling detaches from the store';
+      the dispose paths are pinned by 'dispose closes a live query watch' and
+      'a watch opened after dispose is already done' in
+      test/persistence/store_adapter_lockstep_test.dart.
+    -->
+    <regex pattern="onCancel: \(\) \{\s+_queryWatches\.remove\(controller\);"/>
   </exclude>
 </mutations>

@@ -389,6 +389,18 @@ package:zuraffa_storage/zuraffa_storage.dart:
     readAllRaw (method: Iterable<StoredDocument> Function(Type))
     readRaw (method: StoredDocument? Function(Type, String))
     remove (method: Future<void> Function(Type, String))
+  ZfaMediaCacheProvider (class extends Object implements ZfaMediaCacheService, final):
+    new (constructor: ZfaMediaCacheProvider Function({DateTime Function()? clock, ZfaComputePool computePool = InlineComputePool(), required String directory, required int maxBytes, required int maxEntries, Duration? ttl}))
+    entryCount (getter: int)
+    maxBytes (getter: int)
+    maxEntries (getter: int)
+    ttl (getter: Duration?)
+    usedBytes (getter: int)
+    clear (method: Future<Result<void, AppFailure>> Function({ZfaContext? context}))
+    evictExpired (method: Future<Result<int, AppFailure>> Function({ZfaContext? context}))
+    getOrFetch (method: Future<Result<CachedAsset, AppFailure>> Function(Uri, {String? contentType, ZfaContext? context, required Future<Result<List<int>, AppFailure>> Function() fetch}))
+    open (method: Future<Result<void, AppFailure>> Function())
+    prefetch (method: Future<Result<int, AppFailure>> Function(Iterable<Uri>, {ZfaContext? context, required Future<Result<List<int>, AppFailure>> Function(Uri) fetch}))
   ZfaPersistencePolicy (class extends Object):
     new (constructor: ZfaPersistencePolicy Function({DateTime Function()? clock, WriteFaultInjector? fault, Map<Type, Duration> retentions = {}, Map<Type, Duration> ttls = {}}))
     fault (getter: WriteFaultInjector?)
@@ -411,6 +423,7 @@ dart:core:
   StackTrace (referenced)
   String (referenced)
   Type (referenced)
+  Uri (referenced)
   bool (referenced)
   int (referenced)
 dart:typed_data:
@@ -433,7 +446,9 @@ package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.1):
   ZorphyFilter (referenced)
 package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.1):
   ZorphyWireMode (referenced)
-package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/cache/zfa_media_cache_service.dart (^8.0.0-dev.41):
+  CachedAsset (referenced)
+  ZfaMediaCacheService (referenced)package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.41):
   ZfaBootstrapBuilder (referenced)
   ZfaModule (referenced)
 package:zuraffa_core/src/durable/store/zfa_query.dart (^8.0.0-dev.41):

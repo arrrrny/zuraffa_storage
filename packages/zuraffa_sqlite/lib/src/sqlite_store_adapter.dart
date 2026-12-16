@@ -51,7 +51,9 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     );
   }
 
-  /// Decodes a persisted wire row through the schema-migration seam and the strict boundary: a key the entity does not declare is a boundary violation, not an ignored extra.
+  /// Decodes a persisted wire row through the schema-migration seam and the strict boundary, optionally off the main isolate.
+  ///
+  /// [computePool] is the Layer 3 offload hook (zuraffa_core#349): when given, the same pure strict decode runs through [ZfaComputePool.run]; a `null` pool decodes inline, and [InlineComputePool] keeps a proof deterministic.
   @override
   Future<Result<T, AppFailure>> decode(
     Map<String, Object?> raw, {
@@ -63,9 +65,8 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     }
     final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
       raw,
-      (value) =>
-          _store.decode<T>(_descriptor, value, mode: ZorphyWireMode.strict),
-    );
+      (wire) =>
+          _store.decode<T>(_descriptor, wire, mode: ZorphyWireMode.strict),    );
     return outcome.fold((decoded) => decoded, Err<T, AppFailure>.new);
   }
 
@@ -280,6 +281,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     }
   }
 
+
   /// Applies [mutations] as one store change, then persists exactly the writes the commit reports.
   @override
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
@@ -353,11 +355,12 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
 
   /// A backpressured live view of [query]'s window (issue #345).
   ///
-  /// The store's own [ZfaStore.watchQuery] does the scoped recomputation, so
-  /// this adds the stream contract on top of it: a paused subscription sets a
-  /// single pending flag instead of buffering one list per change, [debounce]
-  /// folds a burst into one emission, and a re-evaluation equal to the last
-  /// emission is dropped. Cancelling releases the store watch.
+  /// [ZfaStore.watchQuery] owns the scoped recomputation; this stream adds the
+  /// contract around it: the current window on listen, a single pending
+  /// re-evaluation while paused (delivered on resume), [debounce] folding a
+  /// burst, and a re-evaluation equal to the last emission dropped. [query]
+  /// must be built against this adapter's store. Cancelling the subscription
+  /// disposes the underlying watch.
   @override
   Stream<List<T>> watchQuery(
     ZfaQuery<T> query, {
@@ -370,18 +373,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     List<T>? last;
     var pending = false;
 
-    bool sameAsLast(List<T> next) {
-      final previous = last;
-      if (previous == null || previous.length != next.length) return false;
-      for (var index = 0; index < next.length; index++) {
-        if (previous[index] != next[index]) return false;
-      }
-      return true;
-    }
-
-    void emit() {
-      timer?.cancel();
-      timer = null;
+    void emit() {      timer = null;
       if (controller.isClosed) return;
       if (controller.isPaused) {
         pending = true;
@@ -389,17 +381,16 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       }
       pending = false;
       final next = watch!.value;
-      if (sameAsLast(next)) return;
-      last = next;
+      final previous = last;
+      if (previous != null && _sameEntities(previous, next)) return;      last = next;
       controller.add(next);
     }
 
     void schedule() {
-      if (debounce == Duration.zero) {
+      timer?.cancel();      if (debounce == Duration.zero) {
         emit();
         return;
       }
-      timer?.cancel();
       timer = Timer(debounce, emit);
     }
 
@@ -420,46 +411,44 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         }
         watch = _store.watchQuery(query);
         stop = _store.onChange(schedule);
-        _watches[controller] = detach;
         emit();
       },
       onResume: () {
         if (pending) emit();
       },
       onCancel: () {
-        _watches.remove(controller);
+        _queryWatches.remove(controller);
         detach();
       },
     );
-    if (_disposed) {
-      unawaited(controller.close());
-    } else {
-      _watches[controller] = null;
+    _queryWatches.add(controller);
+    return controller.stream;  }
+
+  bool _sameEntities(List<T> a, List<T> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) return false;
     }
-    return controller.stream;
+    return true;
   }
 
-  /// The live [watchQuery] controllers and their store-listener stop
-  /// callbacks, so [dispose] can complete them and release every listener.
-  final Map<StreamController<List<T>>, void Function()?> _watches =
-      <StreamController<List<T>>, void Function()?>{};
+  /// The live [watchQuery] controllers, closed by [dispose].
+  final Set<StreamController<List<T>>> _queryWatches =
+      <StreamController<List<T>>>{};
 
-  bool _disposed = false;
-
-  /// Closes the mutation stream and completes every live watch; a disposed
-  /// adapter serves no watchers. Idempotent.
+  /// Closes the mutation stream and every live query watch; a disposed adapter serves no watchers.
   @override
   Future<void> dispose() async {
     _disposed = true;
-    final watches = <StreamController<List<T>>>[..._watches.keys];
-    for (final controller in watches) {
-      _watches.remove(controller)?.call();
+    // Bounded closes: a paused subscription defers its done event forever.
+    for (final controller in _queryWatches) {
+      unawaited(controller.close());
     }
-    await Future.wait<void>(<Future<void>>[
-      for (final controller in watches) controller.close(),
-    ]).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);
+    _queryWatches.clear();
     await _changes.close();
   }
+
+  bool _disposed = false;
 
   void _notify() {
     if (_changes.isClosed) return;
