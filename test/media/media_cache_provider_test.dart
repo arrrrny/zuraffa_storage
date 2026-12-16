@@ -891,6 +891,64 @@ void main() {
       expect(_binFiles(dir), isEmpty);
     });
 
+    test('a lagged index counter never reuses a live file id', () async {
+      File('${dir.path}/5.bin').writeAsBytesSync(<int>[1, 2, 3]);
+      _indexFile(dir).writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'v': 1,
+          'tick': 1,
+          'nextId': 3,
+          'entries': <Object?>[
+            <String, Object?>{
+              'uri': uri.toString(),
+              'file': '5.bin',
+              'bytes': 3,
+              'fetchedAt': 0,
+              'lastUsed': 1,
+            },
+          ],
+        }),
+      );
+
+      final provider = await _openProvider(dir);
+      await provider.getOrFetch(other, fetch: () => _bytes(<int>[9]));
+
+      // The stale counter is healed past the kept file, so the new entry
+      // gets a fresh id instead of overwriting 5.bin.
+      expect(_binFiles(dir), <String>['5.bin', '6.bin']);
+      final cached = await provider.getOrFetch(uri, fetch: _mustNotFetch);
+      expect(cached.valueOrNull!.fromCache, isTrue);
+      expect(cached.valueOrNull!.bytes, <int>[1, 2, 3]);
+    });
+
+    test('an index counter equal to a live file id is bumped', () async {
+      File('${dir.path}/5.bin').writeAsBytesSync(<int>[1, 2, 3]);
+      _indexFile(dir).writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'v': 1,
+          'tick': 1,
+          'nextId': 5,
+          'entries': <Object?>[
+            <String, Object?>{
+              'uri': uri.toString(),
+              'file': '5.bin',
+              'bytes': 3,
+              'fetchedAt': 0,
+              'lastUsed': 1,
+            },
+          ],
+        }),
+      );
+
+      final provider = await _openProvider(dir);
+      await provider.getOrFetch(other, fetch: () => _bytes(<int>[9]));
+
+      expect(_binFiles(dir), <String>['5.bin', '6.bin']);
+      final cached = await provider.getOrFetch(uri, fetch: _mustNotFetch);
+      expect(cached.valueOrNull!.fromCache, isTrue);
+      expect(cached.valueOrNull!.bytes, <int>[1, 2, 3]);
+    });
+
     test(
       'an index row naming a path outside the cache never deletes it',
       () async {
