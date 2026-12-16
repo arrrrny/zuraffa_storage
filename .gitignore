@@ -12,3 +12,4 @@ zuraffa-core/
 # Mutation sweep output: the scope and the measured weights are committed,
 # the per-run reports are regenerable evidence, never a source.
 mutation-out/
+.zread/
