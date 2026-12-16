@@ -122,6 +122,46 @@ void main() {
       expect((await fresh.read('a/1')).valueOrNull?.title, 'next');
     });
 
+    test('two unawaited calls on one key serialize', () async {
+      final dir = await Directory.systemTemp.createTemp('zfa_cas_race_');
+      addTearDown(() => dir.delete(recursive: true));
+      final store = adapter(
+        backend: LocalFileZfaPersistenceAdapter(directory: dir.path),
+      );
+      await store.persistEntity(seed());
+
+      final first = store.compareAndSet(
+        'a/1',
+        (current) => current?.title == 'seed',
+        (current) => Listing.fromTrusted(
+          id: current!.id,
+          sellerId: 'a',
+          title: 'first',
+          updatedAt: 1,
+        ),
+      );
+      final second = store.compareAndSet(
+        'a/1',
+        (current) => current?.title == 'first',
+        (current) => Listing.fromTrusted(
+          id: current!.id,
+          sellerId: 'a',
+          title: 'second',
+          updatedAt: 2,
+        ),
+      );
+      final results = await Future.wait(<Future<Result<Listing?, AppFailure>>>[
+        first,
+        second,
+      ]);
+
+      expect(results[0].isOk, isTrue);
+      expect(results[1].isOk, isTrue);
+      expect(results[0].valueOrNull?.title, 'first');
+      expect(results[1].valueOrNull?.title, 'second');
+      expect((await store.read('a/1')).valueOrNull?.title, 'second');
+    });
+
     test(
       'answers null and never calls next when the predicate refuses',
       () async {

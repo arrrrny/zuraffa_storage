@@ -595,6 +595,18 @@ void main() {
       expect(provider.usedBytes, 2);
     });
 
+    test('counts only the assets it actually stored', () async {
+      final provider = await _openProvider(dir, maxBytes: 4);
+
+      final result = await provider.prefetch(<Uri>[
+        uri,
+        other,
+      ], fetch: (_) => _bytes(<int>[1, 2, 3, 4, 5]));
+
+      expect(result.valueOrNull, 0);
+      expect(provider.entryCount, 0);
+    });
+
     test('the first failure stops the pass and keeps earlier assets', () async {
       final provider = await _openProvider(dir);
       final third = Uri.parse('https://cdn.example.com/products/c.png');
@@ -878,6 +890,41 @@ void main() {
       expect(second.entryCount, 0);
       expect(_binFiles(dir), isEmpty);
     });
+
+    test(
+      'an index row naming a path outside the cache never deletes it',
+      () async {
+        final outside = Directory('${dir.path}-outside')..createSync();
+        addTearDown(() async {
+          if (outside.existsSync()) await outside.delete(recursive: true);
+        });
+        final victim = File('${outside.path}/victim.txt')
+          ..writeAsStringSync('keep');
+        final name = outside.path.split('/').last;
+        _indexFile(dir).writeAsStringSync(
+          jsonEncode(<String, Object?>{
+            'v': 1,
+            'tick': 1,
+            'nextId': 1,
+            'entries': <Object?>[
+              <String, Object?>{
+                'uri': uri.toString(),
+                'file': '../$name/victim.txt',
+                'bytes': 4,
+                'fetchedAt': 0,
+                'lastUsed': 0,
+              },
+            ],
+          }),
+        );
+
+        final provider = await _openProvider(dir, maxEntries: 1);
+        expect(provider.entryCount, 0);
+        await provider.getOrFetch(other, fetch: () => _bytes(<int>[1]));
+
+        expect(victim.existsSync(), isTrue);
+      },
+    );
 
     test('orphan asset files are reaped, foreign files are kept', () async {
       File('${dir.path}/7.bin').writeAsBytesSync(<int>[1]);

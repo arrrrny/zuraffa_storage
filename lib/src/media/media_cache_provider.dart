@@ -296,7 +296,9 @@ final class ZfaMediaCacheProvider implements ZfaMediaCacheService {
             if (written case Err(:final failure)) {
               return Err<int, AppFailure>(failure);
             }
-            stored++;
+            // _store also answers Ok without storing (an asset over maxBytes,
+            // or one evicted at once): only a landed entry counts.
+            if (_entries.containsKey(uri.toString())) stored++;
         }
       }
       return Ok<int, AppFailure>(stored);
@@ -583,6 +585,14 @@ _LoadedDisk _loadDisk(_LoadInput input) {
   }
 
   final kept = entries.map((entry) => entry.file).toSet();
+  // A stale id must never name a live file: the next entry starts past every
+  // kept one even when the index's own counter lagged behind.
+  var maxFileId = -1;
+  for (final file in kept) {
+    final id = int.tryParse(file.split('.').first);
+    if (id != null && id > maxFileId) maxFileId = id;
+  }
+  if (nextId <= maxFileId) nextId = maxFileId + 1;
   for (final entity in dir.listSync()) {
     if (entity is! File) continue;
     final name = entity.uri.pathSegments.last;
@@ -644,21 +654,28 @@ _IndexData? _parseIndex(String source) {
     final decoded = jsonDecode(source) as Map<String, Object?>;
     if (decoded['v'] != _indexVersion) return null;
     final entries = <_CacheEntry>[];
+    final uris = <String>{};
     for (final raw in decoded['entries'] as List<Object?>) {
       final map = raw as Map<String, Object?>;
-      entries.add(
-        _CacheEntry(
-          uri: map['uri'] as String,
-          file: map['file'] as String,
-          byteLength: map['bytes'] as int,
-          fetchedAt: DateTime.fromMillisecondsSinceEpoch(
-            map['fetchedAt'] as int,
-            isUtc: true,
-          ),
-          lastUsed: map['lastUsed'] as int,
-          contentType: map['contentType'] as String?,
+      // The file name is a path the cache later deletes: a row naming anything
+      // but an owned asset file is corrupt, and a corrupt index is discarded.
+      final file = map['file'] as String;
+      if (!_assetFilePattern.hasMatch(file)) continue;
+      final entry = _CacheEntry(
+        uri: map['uri'] as String,
+        file: file,
+        byteLength: map['bytes'] as int,
+        fetchedAt: DateTime.fromMillisecondsSinceEpoch(
+          map['fetchedAt'] as int,
+          isUtc: true,
         ),
+        lastUsed: map['lastUsed'] as int,
+        contentType: map['contentType'] as String?,
       );
+      // One row per uri: a duplicate would double-count usedBytes and shadow
+      // the entry the index actually means.
+      if (!uris.add(entry.uri)) continue;
+      entries.add(entry);
     }
     return _IndexData(
       entries: entries,

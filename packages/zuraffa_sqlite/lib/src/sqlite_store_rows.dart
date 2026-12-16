@@ -49,6 +49,39 @@ final class SqliteStoreRows {
     );
   }
 
+  /// Persists [row] under [key] in [collection] only while the stored wire
+  /// equals [expected] (a `null` [expected] requires the row to be absent),
+  /// answering whether the write landed. Run it inside [transaction]: the
+  /// check and the write must share one `BEGIN IMMEDIATE` to exclude another
+  /// process or isolate racing on the same key.
+  Future<bool> compareAndPut(
+    String collection,
+    Object key,
+    Map<String, Object?>? expected,
+    Map<String, Object?> row,
+  ) async {
+    final encodedKey = jsonEncode(key);
+    if (expected == null) {
+      database.execute(
+        'INSERT INTO store_rows (collection, key, wire) VALUES (?, ?, ?) '
+        'ON CONFLICT(collection, key) DO NOTHING',
+        <Object?>[collection, encodedKey, jsonEncode(row)],
+      );
+    } else {
+      database.execute(
+        'UPDATE store_rows SET wire = ? '
+        'WHERE collection = ? AND key = ? AND wire = ?',
+        <Object?>[
+          jsonEncode(row),
+          collection,
+          encodedKey,
+          jsonEncode(expected),
+        ],
+      );
+    }
+    return database.updatedRows > 0;
+  }
+
   /// Erases the row stored under [key] in [collection], reporting whether one
   /// was present.
   Future<bool> erase(String collection, Object key) async {

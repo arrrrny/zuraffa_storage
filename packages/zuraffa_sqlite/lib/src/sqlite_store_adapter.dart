@@ -164,7 +164,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
 
   /// Atomically replaces the entity stored under [key] when [predicate] accepts the current value.
   ///
-  /// The hot store is the current-value source and the rows driver the durable commit: the replacement is persisted before the store is swapped, so a failed row write leaves memory and disk agreeing. [next] must return an entity keyed by [key] (code `store.cas.key`), and a throwing [predicate] or [next] answers `store.cas.invalid`, matching the core adapters.
+  /// The hot store is the current-value source and the rows driver the durable commit: the store is swapped first and the replacement then committed conditionally, so a caller that loses a cross-isolate race gets `null` and the hot store is resynced from disk. [next] must return an entity keyed by [key] (code `store.cas.key`), and a throwing [predicate] or [next] answers `store.cas.invalid`, matching the core adapters.
   @override
   Future<Result<T?, AppFailure>> compareAndSet(
     Object key,
@@ -221,8 +221,17 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         ),
       );
     }
+    final rowKey = _descriptor.zfaPrincipalKeyOf(replacement);
+    var committed = false;
     try {
-      await _persist(replacement);
+      await _rows.transaction(() async {
+        committed = await _rows.compareAndPut(
+          _descriptor.typeName,
+          rowKey,
+          current == null ? null : _descriptor.toWire(current),
+          _descriptor.toWire(replacement),
+        );
+      });
     } on Object catch (error, stackTrace) {
       // The row write failed after the hot store had already swapped: put the
       // pre-swap value back so memory and disk agree on the error path.
@@ -239,6 +248,12 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
           code: 'store.cas.failed',
         ),
       );
+    }
+    if (!committed) {
+      // Another writer won the race: the durable row is theirs, so the hot
+      // store follows disk instead of keeping this call's swap.
+      await _resync(<String>[_descriptor.typeName]);
+      return Result<T?, AppFailure>.ok(null);
     }
     _notify();
     return Result<T?, AppFailure>.ok(replacement);

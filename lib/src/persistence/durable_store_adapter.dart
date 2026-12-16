@@ -70,6 +70,18 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   final StreamController<Object?> _changes =
       StreamController<Object?>.broadcast(sync: true);
 
+  /// The tail of the compareAndSet queue: each call starts only after every
+  /// earlier one settled, so no two CAS bodies interleave.
+  Future<void> _casTail = Future<void>.value();
+
+  /// Runs [action] after the queued compareAndSet before it settled.
+  Future<R> _serialized<R>(Future<R> Function() action) {
+    final previous = _casTail;
+    final next = previous.then((_) => action());
+    _casTail = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+
   @override
   ZorphyEntityDescriptor<T> get descriptor => _descriptor;
 
@@ -238,14 +250,24 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   ///
   /// The durable backend, not the mirror, is the source of the current value:
   /// a fresh adapter has an empty mirror, so a mirror read would answer `null`
-  /// for a record disk holds. The swap is read-check-write with no suspension
-  /// point between the check and [next] (the backend is the only suspension);
-  /// the backend cannot express a conditional write, so two isolates racing on
-  /// one key can both pass the predicate. [next] must return an entity keyed
-  /// by [key] (code `store.cas.key` otherwise), and a throwing [predicate] or
-  /// [next] answers code `store.cas.invalid`, matching the core adapters.
+  /// for a record disk holds. Calls on one adapter are serialized, so the
+  /// read-check-write of one call has no other compareAndSet interleaved: two
+  /// racers through this adapter can never both observe the same current
+  /// value and both write. Across adapters or isolates the backend cannot
+  /// express a conditional write, so that case is the backend's contract.
+  /// [next] must return an entity keyed by [key] (code `store.cas.key`
+  /// otherwise), and a throwing [predicate] or [next] answers code
+  /// `store.cas.invalid`, matching the core adapters.
   @override
   Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) {
+    return _serialized(() => _compareAndSet(key, predicate, next));
+  }
+
+  Future<Result<T?, AppFailure>> _compareAndSet(
     Object key,
     bool Function(T? current) predicate,
     T Function(T? current) next,

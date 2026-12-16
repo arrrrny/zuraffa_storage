@@ -115,6 +115,38 @@ void main() {
     });
 
     test(
+      'a racer over the same database cannot overwrite the winner',
+      () async {
+        await adapter.upsert(product(1));
+        final rivalStore = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            Product.descriptor,
+          ]),
+        );
+        final rival = SqliteStoreAdapter<Product>(
+          rivalStore,
+          Product.descriptor,
+          rows: SqliteStoreRows(database: db),
+        );
+
+        // The rival never saw the row, so its hot store says the key is free.
+        final result = await rival.compareAndSet(
+          'p-1',
+          (current) => current == null,
+          (current) =>
+              Product.fromTrusted(id: 'p-1', name: 'rival', price: 1.5),
+        );
+
+        expect(result.isOk, isTrue);
+        expect(result.valueOrNull, isNull);
+        final rows = await SqliteStoreRows(database: db).rows('Product');
+        expect(rows.single['name'], 'product-1');
+        expect((await rival.read('p-1')).valueOrNull?.name, 'product-1');
+        await rival.dispose();
+      },
+    );
+
+    test(
       'answers null and never calls next when the predicate refuses',
       () async {
         await adapter.upsert(product(1));
