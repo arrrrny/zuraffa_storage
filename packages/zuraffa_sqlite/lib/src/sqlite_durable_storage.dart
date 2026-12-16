@@ -284,49 +284,158 @@ final class SqliteDurableStorage
     _terminalOrder.removeRange(0, evictCount);
   }
 
+  /// Acquires [record] through the same conditional-write primitive as
+  /// [SqliteStoreAdapter.compareAndSet]: the observed durable row decides the
+  /// in-Dart check, and the write is guarded by that exact observation in ONE
+  /// SQL statement, so two handles on one database can never both win.
   @override
   Future<bool> tryAcquire(Object record, {required int nowMillis}) async {
     _ensureOpen();
     if (record is ZfaTaskRecord) {
-      final existing = _tasks[record.taskId];
-      if (existing == null) {
-        _tasks[record.taskId] = record;
-        _noteTerminal(record);
-        await _append('task', 'upsert', record.taskId, record.toWire());
-        return true;
+      final observedWire = _rowWire('tasks', record.taskId);
+      ZfaTaskRecord? existing;
+      if (observedWire != null) {
+        try {
+          existing = zfaDecodeTaskRecord(_decodeWire(observedWire))
+              .getOrThrow();
+        } on Object {
+          // A row this engine cannot decode is not safely acquirable.
+          return false;
+        }
       }
-      if (existing.status == ZfaTaskStatus.completed) return false;
-      final sameOwner = existing.ownerId == record.ownerId;
-      final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
-      final parkedForRecovery =
-          existing.status == ZfaTaskStatus.compensationFailed;
-      if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
-      final acquired = existing.copyWith(
-        ownerId: record.ownerId,
-        leaseExpiresAtMillis: record.leaseExpiresAtMillis,
-        status: record.status,
-        // The wait is over the moment a runner owns the task again: keeping the
-        // instant would leave an acquired task looking parked to listDueTasks.
-        nextAttemptAtMillis: null,
-      );
+      final ZfaTaskRecord acquired;
+      if (existing == null) {
+        acquired = record;
+      } else {
+        if (existing.status == ZfaTaskStatus.completed) return false;
+        final sameOwner = existing.ownerId == record.ownerId;
+        final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+        final parkedForRecovery =
+            existing.status == ZfaTaskStatus.compensationFailed;
+        if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+        acquired = existing.copyWith(
+          ownerId: record.ownerId,
+          leaseExpiresAtMillis: record.leaseExpiresAtMillis,
+          status: record.status,
+          // The wait is over the moment a runner owns the task again: keeping
+          // the instant would leave an acquired task looking parked to
+          // listDueTasks.
+          nextAttemptAtMillis: null,
+        );
+      }
+      if (!_putIfUnchanged(
+        'tasks',
+        record.taskId,
+        observedWire,
+        acquired.toWire(),
+      )) {
+        _refreshTask(record.taskId);
+        return false;
+      }
       _tasks[record.taskId] = acquired;
       _noteTerminal(acquired);
-      await _append('task', 'upsert', record.taskId, acquired.toWire());
       return true;
     }
     if (record is ZfaIdempotencyRecord) {
-      final existing = _idempotency[record.requestId];
+      final observedWire = _rowWire('idempotency', record.requestId);
+      ZfaIdempotencyRecord? existing;
+      if (observedWire != null) {
+        try {
+          existing = ZfaIdempotencyRecord.fromWire(_decodeWire(observedWire))
+              .getOrThrow();
+        } on Object {
+          return false;
+        }
+      }
       if (existing != null &&
           (existing.status == ZfaIdempotencyStatus.committed ||
               existing.replayPolicy == ZfaReplayPolicy.unsafe ||
               existing.leaseExpiresAtMillis > nowMillis)) {
         return false;
       }
+      if (!_putIfUnchanged(
+        'idempotency',
+        record.requestId,
+        observedWire,
+        record.toWire(),
+      )) {
+        _refreshIdempotency(record.requestId);
+        return false;
+      }
       _idempotency[record.requestId] = record;
-      await _append('idem', 'upsert', record.requestId, record.toWire());
       return true;
     }
     return false;
+  }
+
+  /// The exact stored wire text of the row [id] in [table], or `null`.
+  String? _rowWire(String table, String id) {
+    final rows = _db.select('SELECT wire FROM $table WHERE id = ?', <Object?>[
+      id,
+    ]);
+    return rows.isEmpty ? null : rows.first['wire']! as String;
+  }
+
+  /// Writes [wire] under [id] in [table] only while the stored row still
+  /// equals [expectedWire] (a `null` [expectedWire] requires it to still be
+  /// absent), answering whether the write landed.
+  ///
+  /// The check and the write are one SQL statement: a row changed by another
+  /// handle since it was observed matches nothing, so the write is refused.
+  bool _putIfUnchanged(
+    String table,
+    String id,
+    String? expectedWire,
+    Map<String, Object?> wire,
+  ) {
+    final encoded = jsonEncode(wire);
+    final ResultSet changed;
+    if (expectedWire == null) {
+      changed = _db.select(
+        'INSERT INTO $table (id, wire) VALUES (?, ?) '
+        'ON CONFLICT(id) DO NOTHING '
+        'RETURNING id',
+        <Object?>[id, encoded],
+      );
+    } else {
+      changed = _db.select(
+        'UPDATE $table SET wire = ? WHERE id = ? AND wire = ? RETURNING id',
+        <Object?>[encoded, id, expectedWire],
+      );
+    }
+    return changed.isNotEmpty;
+  }
+
+  /// Re-reads task [id] into the hot map after a lost acquire race.
+  void _refreshTask(String id) {
+    final wire = _rowWire('tasks', id);
+    if (wire == null) {
+      _tasks.remove(id);
+      _terminalOrder.remove(id);
+      return;
+    }
+    try {
+      final task = zfaDecodeTaskRecord(_decodeWire(wire)).getOrThrow();
+      _tasks[id] = task;
+      _noteTerminal(task);
+    } on Object {
+      // Keep the last decodable view.
+    }
+  }
+
+  /// Re-reads idempotency record [id] into the hot map after a lost race.
+  void _refreshIdempotency(String id) {
+    final wire = _rowWire('idempotency', id);
+    if (wire == null) {
+      _idempotency.remove(id);
+      return;
+    }
+    try {
+      _idempotency[id] = ZfaIdempotencyRecord.fromWire(_decodeWire(wire))
+          .getOrThrow();
+    } on Object {
+      // Keep the last decodable view.
+    }
   }
 
   @override

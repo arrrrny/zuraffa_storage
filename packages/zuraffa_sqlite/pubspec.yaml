@@ -12,7 +12,7 @@ resolution: workspace
 
 dependencies:
   sqlite3: ^3.9.3
-  zuraffa_core: ^8.0.0-dev.40
+  zuraffa_core: ^8.0.0-dev.41
   # zuraffa_core's durable API is typed over Zorphy entities
   # (ZfaStoreAdapter<T extends ZorphyEntityBase>, ZorphyEntityDescriptor),
   # so the annotation package is part of the kernel's public type surface.
