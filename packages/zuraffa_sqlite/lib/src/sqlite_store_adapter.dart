@@ -66,7 +66,8 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
       raw,
       (wire) =>
-          _store.decode<T>(_descriptor, wire, mode: ZorphyWireMode.strict),    );
+          _store.decode<T>(_descriptor, wire, mode: ZorphyWireMode.strict),
+    );
     return outcome.fold((decoded) => decoded, Err<T, AppFailure>.new);
   }
 
@@ -281,7 +282,6 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     }
   }
 
-
   /// Applies [mutations] as one store change, then persists exactly the writes the commit reports.
   @override
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
@@ -373,7 +373,8 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     List<T>? last;
     var pending = false;
 
-    void emit() {      timer = null;
+    void emit() {
+      timer = null;
       if (controller.isClosed) return;
       if (controller.isPaused) {
         pending = true;
@@ -382,12 +383,14 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       pending = false;
       final next = watch!.value;
       final previous = last;
-      if (previous != null && _sameEntities(previous, next)) return;      last = next;
+      if (previous != null && _sameEntities(previous, next)) return;
+      last = next;
       controller.add(next);
     }
 
     void schedule() {
-      timer?.cancel();      if (debounce == Duration.zero) {
+      timer?.cancel();
+      if (debounce == Duration.zero) {
         emit();
         return;
       }
@@ -422,7 +425,8 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       },
     );
     _queryWatches.add(controller);
-    return controller.stream;  }
+    return controller.stream;
+  }
 
   bool _sameEntities(List<T> a, List<T> b) {
     if (a.length != b.length) return false;

@@ -174,7 +174,6 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     return outcome.fold((decoded) => decoded, Err<T, AppFailure>.new);
   }
 
-
   @override
   Future<Result<T, AppFailure>> upsert(T entity) async {
     try {
@@ -450,7 +449,8 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
     List<T>? last;
     var pending = false;
 
-    void emit() {      timer = null;
+    void emit() {
+      timer = null;
       if (controller.isClosed) return;
       if (controller.isPaused) {
         pending = true;
@@ -459,12 +459,14 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
       pending = false;
       final next = watch!.value;
       final previous = last;
-      if (previous != null && _sameEntities(previous, next)) return;      last = next;
+      if (previous != null && _sameEntities(previous, next)) return;
+      last = next;
       controller.add(next);
     }
 
     void schedule() {
-      timer?.cancel();      if (debounce == Duration.zero) {
+      timer?.cancel();
+      if (debounce == Duration.zero) {
         emit();
         return;
       }
@@ -515,6 +517,7 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   /// is gone.
   final Set<StreamController<List<T>>> _queryWatches =
       <StreamController<List<T>>>{};
+
   @override
   Future<Result<List<T>, AppFailure>> load() async {
     try {

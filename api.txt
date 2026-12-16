@@ -448,7 +448,8 @@ package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.1):
   ZorphyWireMode (referenced)
 package:zuraffa_core/src/durable/cache/zfa_media_cache_service.dart (^8.0.0-dev.41):
   CachedAsset (referenced)
-  ZfaMediaCacheService (referenced)package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.41):
+  ZfaMediaCacheService (referenced)
+package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.41):
   ZfaBootstrapBuilder (referenced)
   ZfaModule (referenced)
 package:zuraffa_core/src/durable/store/zfa_query.dart (^8.0.0-dev.41):
