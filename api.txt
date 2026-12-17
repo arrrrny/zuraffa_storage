@@ -108,7 +108,7 @@ package:zuraffa_storage/zuraffa_storage.dart:
     readAllRaw (method: Iterable<StoredDocument> Function(Type))
     readRaw (method: StoredDocument? Function(Type, String))
     remove (method: Future<void> Function(Type, String))
-  Listing (class extends Object implements ZorphyEntityBase<String>, final):
+  Listing (class extends Object implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable, final):
     descriptor (static const getter: ZorphySingleKeyDescriptor<Listing>)
     idPointer (static const getter: String = '/id')
     lenses (static const getter: ListingLenses = ListingLenses())
@@ -267,7 +267,7 @@ package:zuraffa_storage/zuraffa_storage.dart:
     presignedPutObject (method: Future<Result<String, AppFailure>> Function(String, String, {required ZfaContext context, int expires = 604800}))
     putObject (method: Future<Result<void, AppFailure>> Function({required String bucket, String contentType = 'application/octet-stream', required ZfaContext context, required String data, required String key, Map<String, String>? metadata}))
     putObjectBytes (method: Future<Result<void, AppFailure>> Function({required String bucket, required Uint8List bytes, String contentType = 'application/octet-stream', required ZfaContext context, required String key, Map<String, String>? metadata}))
-  PriceSnapshot (class extends Object implements ZorphyEntityBase<String>, final):
+  PriceSnapshot (class extends Object implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable, final):
     capturedAtPointer (static const getter: String = '/capturedAt')
     descriptor (static const getter: ZorphySingleKeyDescriptor<PriceSnapshot>)
     idPointer (static const getter: String = '/id')
@@ -428,47 +428,48 @@ dart:core:
   int (referenced)
 dart:typed_data:
   Uint8List (referenced)
-package:zorphy_annotation/src/archetype_bases.dart (^3.9.1):
+package:zorphy_annotation/src/archetype_bases.dart (^3.9.6):
+  ZorphyBoundedWireEncodable (referenced)
   ZorphyEntityBase (referenced)
-package:zorphy_annotation/src/boundary.dart (^3.9.1):
+package:zorphy_annotation/src/boundary.dart (^3.9.6):
   ZorphyBoundaryResult (referenced)
-package:zorphy_annotation/src/lens.dart (^3.9.1):
+package:zorphy_annotation/src/lens.dart (^3.9.6):
   ZorphyLens (referenced)
-package:zorphy_annotation/src/patch.dart (^3.9.1):
+package:zorphy_annotation/src/patch.dart (^3.9.6):
   PatchValue (referenced)
   ZorphyPatch (referenced)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.6):
   ZorphyEntityDescriptor (referenced)
   ZorphySingleKeyDescriptor (referenced)
-package:zorphy_annotation/src/zorphy_field.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_field.dart (^3.9.6):
   ZorphyField (referenced)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.6):
   ZorphyFilter (referenced)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.6):
   ZorphyWireMode (referenced)
-package:zuraffa_core/src/durable/cache/zfa_media_cache_service.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/cache/zfa_media_cache_service.dart (^8.0.0-dev.47):
   CachedAsset (referenced)
   ZfaMediaCacheService (referenced)
-package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.47):
   ZfaBootstrapBuilder (referenced)
   ZfaModule (referenced)
-package:zuraffa_core/src/durable/store/zfa_query.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/store/zfa_query.dart (^8.0.0-dev.47):
   ZfaQuery (referenced)
-package:zuraffa_core/src/durable/store/zfa_store.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/store/zfa_store.dart (^8.0.0-dev.47):
   ZfaStore (referenced)
   ZfaStoreBatch (referenced)
   ZfaStoreMutation (referenced)
-package:zuraffa_core/src/durable/store/zfa_store_adapter.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/store/zfa_store_adapter.dart (^8.0.0-dev.47):
   ZfaStoreAdapter (referenced)
-package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.47):
   ZfaTypeRegistry (referenced)
-package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.47):
   ZfaContext (referenced)
-package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.47):
   AppFailure (referenced)
-package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.47):
   Result (referenced)
-package:zuraffa_core/src/runtime/service/zfa_compute_pool.dart (^8.0.0-dev.41):
+package:zuraffa_core/src/runtime/service/zfa_compute_pool.dart (^8.0.0-dev.47):
   ZfaComputePool (referenced)
-package:zuraffa_minio/src/minio_errors.dart (^7.6.1):
+package:zuraffa_minio/src/minio_errors.dart (^8.0.0-dev.47):
   MinioS3Error (referenced)
