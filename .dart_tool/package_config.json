@@ -3,13 +3,13 @@
   "packages": [
     {
       "name": "_fe_analyzer_shared",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/_fe_analyzer_shared-111.0.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/_fe_analyzer_shared-112.0.0",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "analyzer",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/analyzer-14.7.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/analyzer-14.8.0",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
@@ -63,21 +63,21 @@
     },
     {
       "name": "build_runner",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/build_runner-2.17.1",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/build_runner-2.17.2",
       "packageUri": "lib/",
       "languageVersion": "3.11"
     },
     {
       "name": "built_collection",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/built_collection-5.1.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/built_collection-6.0.0",
       "packageUri": "lib/",
       "languageVersion": "3.11"
     },
     {
       "name": "built_value",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/built_value-8.13.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/built_value-8.13.1",
       "packageUri": "lib/",
-      "languageVersion": "3.0"
+      "languageVersion": "3.5"
     },
     {
       "name": "checked_yaml",
@@ -93,7 +93,7 @@
     },
     {
       "name": "cli_util",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/cli_util-0.6.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/cli_util-0.6.2",
       "packageUri": "lib/",
       "languageVersion": "3.7"
     },
@@ -129,7 +129,7 @@
     },
     {
       "name": "coverage",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/coverage-1.16.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/coverage-1.16.2",
       "packageUri": "lib/",
       "languageVersion": "3.9"
     },
@@ -189,9 +189,9 @@
     },
     {
       "name": "http",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/http-1.6.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/http-1.7.0",
       "packageUri": "lib/",
-      "languageVersion": "3.4"
+      "languageVersion": "3.5"
     },
     {
       "name": "http_multi_server",
@@ -201,7 +201,7 @@
     },
     {
       "name": "http_parser",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/http_parser-4.1.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/http_parser-4.1.3",
       "packageUri": "lib/",
       "languageVersion": "3.4"
     },
@@ -261,21 +261,15 @@
     },
     {
       "name": "native_toolchain_c",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/native_toolchain_c-0.19.6",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/native_toolchain_c-0.19.7",
       "packageUri": "lib/",
       "languageVersion": "3.10"
     },
     {
-      "name": "node_preamble",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/node_preamble-2.0.2",
-      "packageUri": "lib/",
-      "languageVersion": "2.12"
-    },
-    {
       "name": "package_config",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/package_config-2.2.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/package_config-3.0.0",
       "packageUri": "lib/",
-      "languageVersion": "3.4"
+      "languageVersion": "3.11"
     },
     {
       "name": "path",
@@ -285,9 +279,9 @@
     },
     {
       "name": "petitparser",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/petitparser-7.1.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/petitparser-7.3.0",
       "packageUri": "lib/",
-      "languageVersion": "3.13"
+      "languageVersion": "3.14"
     },
     {
       "name": "platform",
@@ -333,13 +327,13 @@
     },
     {
       "name": "shelf_packages_handler",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/shelf_packages_handler-3.0.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/shelf_packages_handler-3.0.3",
       "packageUri": "lib/",
-      "languageVersion": "2.17"
+      "languageVersion": "3.9"
     },
     {
       "name": "shelf_static",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/shelf_static-1.2.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/shelf_static-1.2.1",
       "packageUri": "lib/",
       "languageVersion": "3.9"
     },
@@ -411,19 +405,19 @@
     },
     {
       "name": "test",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/test-1.33.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/test-1.34.0",
       "packageUri": "lib/",
       "languageVersion": "3.11"
     },
     {
       "name": "test_api",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/test_api-0.7.15",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/test_api-0.7.16",
       "packageUri": "lib/",
       "languageVersion": "3.11"
     },
     {
       "name": "test_core",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/test_core-0.6.21",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/test_core-0.6.22",
       "packageUri": "lib/",
       "languageVersion": "3.11"
     },
@@ -489,25 +483,25 @@
     },
     {
       "name": "zorphy",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.9.5",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.9.6",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zorphy_annotation",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.9.5",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.9.6",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_core",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.45",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.47",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_minio",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_minio-8.0.0-dev.45",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_minio-8.0.0-dev.47",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
@@ -521,13 +515,13 @@
       "name": "zuraffa_storage",
       "rootUri": "../",
       "packageUri": "lib/",
-      "languageVersion": "3.13"
+      "languageVersion": "3.14"
     },
     {
       "name": "zuraffa_sqlite",
       "rootUri": "../packages/zuraffa_sqlite",
       "packageUri": "lib/",
-      "languageVersion": "3.13"
+      "languageVersion": "3.14"
     }
   ],
   "generator": "pub",

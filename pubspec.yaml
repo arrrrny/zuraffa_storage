@@ -6,7 +6,7 @@ repository: https://github.com/arrrrny/zuraffa_storage
 issue_tracker: https://github.com/arrrrny/zuraffa_storage/issues
 
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
 
 workspace:
   - packages/zuraffa_sqlite
@@ -15,14 +15,14 @@ dependencies:
   # maintained fork of the abandoned minio package (xml 7 compatible)
   zuraffa_minio: ^8.0.0-dev.47
   logging: ^1.3.0
-  zuraffa_core: ^8.0.0-dev.45
+  zuraffa_core: ^8.0.0-dev.47
   # generated @ZorphyEntity document parts import this at runtime
   zorphy_annotation: ^3.9.6
 
 dev_dependencies:
-  test: ^1.32.0
+  test: ^1.34.0
   zorphy: ^3.9.6
-  build_runner: ^2.17.1
+  build_runner: ^2.17.2
   lints: ^6.1.0
   # Generates/checks the committed api.txt public-API golden.
   api_summary: ^1.3.1
