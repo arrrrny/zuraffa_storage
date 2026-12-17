@@ -503,17 +503,6 @@
       ]
     },
     {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
       "name": "source_gen",
       "version": "4.3.1",
       "dependencies": [
@@ -526,6 +515,17 @@
         "pub_semver",
         "source_span",
         "yaml"
+      ]
+    },
+    {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
+        "matcher",
+        "meta"
       ]
     },
     {

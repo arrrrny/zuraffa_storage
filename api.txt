@@ -1,5 +1,5 @@
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
 package:zuraffa_storage/zuraffa_storage.dart:
   classifyFreshness (function: Freshness Function({required StoredDocument? doc, required DateTime now, required Duration? ttl}))
   classifyStorageFailure (function: AppFailure? Function(Object, StackTrace?))
