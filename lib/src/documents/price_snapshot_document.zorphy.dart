@@ -1,9 +1,9 @@
 // dart format width=80
 part of 'price_snapshot_document.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class PriceSnapshot implements ZorphyEntityBase<String> {
+final class PriceSnapshot
+    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {
   const PriceSnapshot.fromTrusted({
     required this.id,
     required this.sellerId,
@@ -591,14 +591,18 @@ class PriceSnapshotWireFixtures {
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
 }
 
 T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
+  if (value is T) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
