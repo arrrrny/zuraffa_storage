@@ -495,19 +495,19 @@
     },
     {
       "name": "zuraffa_core",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.zuzu.dev/zuraffa_core-8.0.0-dev.49",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.zuzu.dev/zuraffa_core-8.0.0-dev.51",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_minio",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.zuzu.dev/zuraffa_minio-8.0.0-dev.49",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.zuzu.dev/zuraffa_minio-8.0.0-dev.51",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_mutation_gate",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.zuzu.dev/zuraffa_mutation_gate-0.11.1",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.zuzu.dev/zuraffa_mutation_gate-0.12.2",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
