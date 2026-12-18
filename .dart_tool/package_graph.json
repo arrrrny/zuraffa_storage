@@ -25,7 +25,7 @@
     },
     {
       "name": "zuraffa_sqlite",
-      "version": "8.0.0-dev.47",
+      "version": "8.0.0-dev.49",
       "dependencies": [
         "sqlite3",
         "zorphy_annotation",
@@ -180,7 +180,7 @@
     },
     {
       "name": "zuraffa_core",
-      "version": "8.0.0-dev.47",
+      "version": "8.0.0-dev.49",
       "dependencies": [
         "logging",
         "meta",
@@ -194,7 +194,7 @@
     },
     {
       "name": "zuraffa_minio",
-      "version": "8.0.0-dev.47",
+      "version": "8.0.0-dev.49",
       "dependencies": [
         "buffer",
         "convert",
