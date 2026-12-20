@@ -60,21 +60,27 @@ final class StorageModule extends ZfaModule {
   /// [storeAdapters] are the durable adapters registered on the bootstrap
   /// builder (typically a `DurableDocumentAdapter` per entity type);
   /// [dependencies] declares the module ids that must start before this one.
-  StorageModule({
+  factory StorageModule({
     ArtifactStore? artifactStore,
     ArtifactPublisher? artifactPublisher,
     ObjectStoragePort? objectStorage,
     List<ZfaStoreAdapter<ZorphyEntityBase>> storeAdapters = const [],
     Set<String> dependencies = const <String>{},
-  }) : _artifactStore = artifactStore, // ignore: prefer_initializing_formals
-       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
-       _artifactPublisher = artifactPublisher,
-       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
-       _objectStorage = objectStorage,
-       _storeAdapters = List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(
-         storeAdapters,
-       ),
-       dependsOn = Set<String>.unmodifiable(dependencies);
+  }) => StorageModule._(
+    artifactStore,
+    artifactPublisher,
+    objectStorage,
+    List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(storeAdapters),
+    Set<String>.unmodifiable(dependencies),
+  );
+
+  StorageModule._(
+    this._artifactStore,
+    this._artifactPublisher,
+    this._objectStorage,
+    this._storeAdapters,
+    this.dependsOn,
+  );
 
   final ArtifactStore? _artifactStore;
   final ArtifactPublisher? _artifactPublisher;

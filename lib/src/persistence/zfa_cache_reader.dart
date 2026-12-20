@@ -40,12 +40,12 @@ class ServedRead<T> {
 /// Decodes and classifies retained records for one entity type [T].
 class ZfaCacheReader<T extends ZorphyEntityBase> {
   /// Creates a reader over [adapter], classified against [policy].
-  ZfaCacheReader({
+  factory ZfaCacheReader({
     required RetainedReader<T> adapter,
     required ZfaPersistencePolicy policy,
-  }) : _adapter = adapter, // ignore: prefer_initializing_formals
-       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
-       _policy = policy;
+  }) => ZfaCacheReader._(adapter, policy);
+
+  ZfaCacheReader._(this._adapter, this._policy);
 
   final RetainedReader<T> _adapter;
   final ZfaPersistencePolicy _policy;

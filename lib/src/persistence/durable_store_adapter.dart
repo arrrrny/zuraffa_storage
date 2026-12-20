@@ -51,17 +51,24 @@ final class DurableDocumentAdapter<T extends ZorphyEntityBase>
   /// [policy] carries the injected clock and the per-type TTL / retention the
   /// backend applies; [store] optionally shares a host-owned mirror, and a
   /// private one is minted otherwise.
-  DurableDocumentAdapter({
+  factory DurableDocumentAdapter({
     required ZorphyEntityDescriptor<T> descriptor,
     required ZfaFreshnessAdapter backend,
     ZfaPersistencePolicy? policy,
     ZfaStore? store,
-  }) : _descriptor = descriptor,
-       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
-       _backend = backend,
-       _policy = policy ?? ZfaPersistencePolicy(),
-       _store =
-           store ?? ZfaStore(registry: ZfaTypeRegistry()..register(descriptor));
+  }) => DurableDocumentAdapter._(
+    descriptor,
+    backend,
+    policy ?? ZfaPersistencePolicy(),
+    store ?? ZfaStore(registry: ZfaTypeRegistry()..register(descriptor)),
+  );
+
+  DurableDocumentAdapter._(
+    this._descriptor,
+    this._backend,
+    this._policy,
+    this._store,
+  );
 
   final ZorphyEntityDescriptor<T> _descriptor;
   final ZfaFreshnessAdapter _backend;

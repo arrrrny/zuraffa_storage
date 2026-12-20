@@ -5,7 +5,8 @@ lib/src/artifacts/artifact_store.dart 56
 lib/src/documents/listing_document.dart 0
 lib/src/documents/price_snapshot_document.dart 0
 lib/src/documents/seller_scope.dart 7
-lib/src/media/media_cache_provider.dart 100
+lib/src/data/providers/media_cache_provider.dart 100
+lib/src/data/models/media_cache_index_row.dart 0
 lib/src/minio_artifact_hook.dart 152
 lib/src/minio_client.dart 137
 lib/src/minio_upload_hook.dart 2
