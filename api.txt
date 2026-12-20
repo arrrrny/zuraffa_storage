@@ -172,7 +172,7 @@ package:zuraffa_storage/zuraffa_storage.dart:
   ListingWireFixtures (class extends Object):
     corruptMaps (static method: List<Map<String, Object?>> Function())
     validMap (static method: Map<String, Object?> Function({int seed = 0}))
-  LocalFileArtifactStore (class extends Object implements ArtifactStore):
+  LocalFileArtifactStore (class extends Object implements ArtifactStore, final):
     new (constructor: LocalFileArtifactStore Function({required String directory, WriteFaultInjector? fault}))
     id (getter: String)
     contentType (method: Future<Result<String?, AppFailure>> Function(String, {required ZfaContext context}))
@@ -375,7 +375,7 @@ package:zuraffa_storage/zuraffa_storage.dart:
     writeNumber (getter: int)
     afterCommit (method: void Function(Type))
     beforeWrite (method: void Function(Type))
-  ZfaCacheReader (class<T extends ZorphyEntityBase<dynamic>> extends Object):
+  ZfaCacheReader (class<T extends ZorphyEntityBase<dynamic>> extends Object, final):
     new (constructor: ZfaCacheReader<T> Function({required RetainedReader<T> adapter, required ZfaPersistencePolicy policy}))
     pending (getter: Future<void>)
     read (method: Future<ServedRead<T?>> Function(String))
