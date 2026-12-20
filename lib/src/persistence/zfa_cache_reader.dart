@@ -38,7 +38,7 @@ class ServedRead<T> {
 }
 
 /// Decodes and classifies retained records for one entity type [T].
-class ZfaCacheReader<T extends ZorphyEntityBase> {
+final class ZfaCacheReader<T extends ZorphyEntityBase> {
   /// Creates a reader over [adapter], classified against [policy].
   factory ZfaCacheReader({
     required RetainedReader<T> adapter,

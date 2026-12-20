@@ -38,7 +38,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -655,10 +654,10 @@ _IndexData? _parseIndex(String source) {
       // but an owned asset file is corrupt, and a corrupt index is discarded.
       final file = map['file'] as String;
       if (!_assetFilePattern.hasMatch(file)) continue;
-      final row = MediaCacheIndexRow.fromWire(
-        map,
-        mode: ZorphyWireMode.strict,
-      ).getOrThrow();
+      // Tolerant mode still type-checks every known field; it only skips the
+      // unknown-key check, so a forward-compatible key from a newer writer
+      // does not discard the whole index (and reap every asset as an orphan).
+      final row = MediaCacheIndexRow.fromWire(map).getOrThrow();
       final entry = _CacheEntry(
         uri: row.uri,
         file: file,

@@ -154,7 +154,7 @@ class InMemoryArtifactStore implements ArtifactStore {
 }
 
 /// A local-file [ArtifactStore] with atomic, fault-injectable writes.
-class LocalFileArtifactStore implements ArtifactStore {
+final class LocalFileArtifactStore implements ArtifactStore {
   /// Creates a disk-backed store rooted at [directory].
   ///
   /// [fault] arms deterministic crash injection: a [CommitPhase.beforeCommit]

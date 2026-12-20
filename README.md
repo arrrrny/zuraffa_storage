@@ -83,7 +83,6 @@ dart analyze
 zfa proof check                                   # root
 (cd packages/zuraffa_sqlite && zfa proof check)    # workspace member
 bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
-dart test -j 2
 ```
 
 `coverage-floor.txt` is the committed line-coverage floor (`zci coverage` is

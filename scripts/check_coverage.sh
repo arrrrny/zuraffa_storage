@@ -95,7 +95,13 @@ if [ -n "$PACKAGE_DIR" ]; then
 fi
 
 activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
-if [ -z "$activated" ]; then
+# The pin is a floor, not just a fallback: an older globally activated engine
+# may lack the flags this adapter passes (--min/--lcov). Re-activate whenever
+# the activated version does not satisfy CI_VERSION; `zci version --satisfies`
+# answers that for an exact pin and a caret range alike, and an older engine
+# that cannot answer exits non-zero and is re-activated too.
+if [ -z "$activated" ] \
+    || ! dart pub global run zuraffa_ci:zci version --satisfies "$CI_VERSION" >/dev/null 2>&1; then
     echo "check_coverage: activating zuraffa_ci $CI_VERSION" >&2
     dart pub global activate zuraffa_ci "$CI_VERSION"
 fi
