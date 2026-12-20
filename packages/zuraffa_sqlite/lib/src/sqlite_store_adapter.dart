@@ -16,14 +16,13 @@ import 'sqlite_store_rows.dart';
 /// a restart.
 final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     implements ZfaStoreAdapter<T> {
-  SqliteStoreAdapter(
+  factory SqliteStoreAdapter(
     ZfaStore store,
     ZorphyEntityDescriptor<T> descriptor, {
     required SqliteStoreRows rows,
-  }) : _store = store,
-       _descriptor = descriptor,
-       // ignore: prefer_initializing_formals -- a named parameter cannot be private.
-       _rows = rows;
+  }) => SqliteStoreAdapter._(store, descriptor, rows);
+
+  SqliteStoreAdapter._(this._store, this._descriptor, this._rows);
 
   final ZfaStore _store;
 

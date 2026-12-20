@@ -17,7 +17,7 @@
 #   ./scripts/local_ci.sh --list           list workflows, triggers and jobs
 #   ./scripts/local_ci.sh --job test       run one job (by job id)
 #   ./scripts/local_ci.sh --event push     simulate the push-triggered workflow
-#   ./scripts/local_ci.sh --workflow .github/workflows/ci.yml
+#   ./scripts/local_ci.sh --workflow .github/workflows/ci.yaml
 #   ./scripts/local_ci.sh --keep-going     do not stop at the first failure
 #   ./scripts/local_ci.sh -v               echo each command before running it
 #   ./scripts/local_ci.sh --allow-outside-clone  also run steps that clone over

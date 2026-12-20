@@ -154,16 +154,18 @@ class InMemoryArtifactStore implements ArtifactStore {
 }
 
 /// A local-file [ArtifactStore] with atomic, fault-injectable writes.
-class LocalFileArtifactStore implements ArtifactStore {
+final class LocalFileArtifactStore implements ArtifactStore {
   /// Creates a disk-backed store rooted at [directory].
   ///
   /// [fault] arms deterministic crash injection: a [CommitPhase.beforeCommit]
   /// crash throws before the temp file is created; a [CommitPhase.afterCommit]
   /// crash throws after the atomic rename, so the committed bytes stand.
-  LocalFileArtifactStore({required String directory, WriteFaultInjector? fault})
-    : _root = Directory(directory),
-      // ignore: prefer_initializing_formals -- a named parameter cannot be private.
-      _fault = fault;
+  factory LocalFileArtifactStore({
+    required String directory,
+    WriteFaultInjector? fault,
+  }) => LocalFileArtifactStore._(Directory(directory), fault);
+
+  LocalFileArtifactStore._(this._root, this._fault);
 
   final Directory _root;
   final WriteFaultInjector? _fault;

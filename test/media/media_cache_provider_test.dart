@@ -849,6 +849,38 @@ void main() {
       );
     }
 
+    test('an index row with an unknown key keeps the entry', () async {
+      File('${dir.path}/5.bin').writeAsBytesSync(<int>[1, 2, 3]);
+      _indexFile(dir).writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'v': 1,
+          'tick': 1,
+          'nextId': 6,
+          'entries': <Object?>[
+            <String, Object?>{
+              'uri': uri.toString(),
+              'file': '5.bin',
+              'bytes': 3,
+              'fetchedAt': 0,
+              'lastUsed': 1,
+              // A key a newer writer may add: forward compatibility must not
+              // discard the index (and reap this entry's asset as an orphan).
+              'futureField': 'ignored',
+            },
+          ],
+        }),
+      );
+
+      final provider = await _openProvider(dir);
+
+      expect(provider.entryCount, 1);
+      expect(provider.usedBytes, 3);
+      expect(_binFiles(dir), <String>['5.bin']);
+      final cached = await provider.getOrFetch(uri, fetch: _mustNotFetch);
+      expect(cached.valueOrNull!.fromCache, isTrue);
+      expect(cached.valueOrNull!.bytes, <int>[1, 2, 3]);
+    });
+
     test('an unreadable index file is treated as corrupt', () async {
       // Invalid UTF-8: readAsStringSync throws.
       _indexFile(dir).writeAsBytesSync(<int>[0xFF, 0xFE, 0x00]);

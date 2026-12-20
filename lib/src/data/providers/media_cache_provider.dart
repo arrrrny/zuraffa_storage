@@ -41,6 +41,8 @@ import 'dart:io';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../models/media_cache_index_row.dart';
+
 /// The index format version this provider reads and writes.
 const int _indexVersion = 1;
 
@@ -92,15 +94,6 @@ final class _CacheEntry {
 
   /// The media type the source reported, when it did.
   final String? contentType;
-
-  Map<String, Object?> toJson() => <String, Object?>{
-    'uri': uri,
-    'file': file,
-    'bytes': byteLength,
-    'fetchedAt': fetchedAt.millisecondsSinceEpoch,
-    'lastUsed': lastUsed,
-    if (contentType != null) 'contentType': contentType,
-  };
 }
 
 /// The decoded index file.
@@ -661,16 +654,20 @@ _IndexData? _parseIndex(String source) {
       // but an owned asset file is corrupt, and a corrupt index is discarded.
       final file = map['file'] as String;
       if (!_assetFilePattern.hasMatch(file)) continue;
+      // Tolerant mode still type-checks every known field; it only skips the
+      // unknown-key check, so a forward-compatible key from a newer writer
+      // does not discard the whole index (and reap every asset as an orphan).
+      final row = MediaCacheIndexRow.fromWire(map).getOrThrow();
       final entry = _CacheEntry(
-        uri: map['uri'] as String,
+        uri: row.uri,
         file: file,
-        byteLength: map['bytes'] as int,
+        byteLength: row.bytes,
         fetchedAt: DateTime.fromMillisecondsSinceEpoch(
-          map['fetchedAt'] as int,
+          row.fetchedAt,
           isUtc: true,
         ),
-        lastUsed: map['lastUsed'] as int,
-        contentType: map['contentType'] as String?,
+        lastUsed: row.lastUsed,
+        contentType: row.contentType,
       );
       // One row per uri: a duplicate would double-count usedBytes and shadow
       // the entry the index actually means.
@@ -693,5 +690,15 @@ String _encodeIndex(List<_CacheEntry> entries, int tick, int nextId) =>
       'v': _indexVersion,
       'tick': tick,
       'nextId': nextId,
-      'entries': <Object?>[for (final entry in entries) entry.toJson()],
+      'entries': <Object?>[
+        for (final entry in entries)
+          MediaCacheIndexRow.fromTrusted(
+            uri: entry.uri,
+            file: entry.file,
+            bytes: entry.byteLength,
+            fetchedAt: entry.fetchedAt.millisecondsSinceEpoch,
+            lastUsed: entry.lastUsed,
+            contentType: entry.contentType,
+          ).toWire(),
+      ],
     });

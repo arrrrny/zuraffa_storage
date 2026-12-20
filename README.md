@@ -80,8 +80,15 @@ Run the gate before releasing:
 ```bash
 dart format --set-exit-if-changed .
 dart analyze
-dart test -j 2
+zfa proof check                                   # root
+(cd packages/zuraffa_sqlite && zfa proof check)    # workspace member
+bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
 ```
+
+`coverage-floor.txt` is the committed line-coverage floor (`zci coverage` is
+the engine, `scripts/check_coverage.sh` the adapter). The member carries its
+own floor at `packages/zuraffa_sqlite/coverage-floor.txt`; set
+`ZURAFFA_COVERAGE_PACKAGE=packages/zuraffa_sqlite` to measure it.
 
 ### Mutation gate
 
@@ -106,8 +113,9 @@ Sweep and grade the whole scope locally:
 ./scripts/mutation_gate.sh --run mutation-scope.xml --out mutation-out
 ```
 
-A shard of the sweep (CI runs six in parallel through
-`.github/workflows/mutation.yml`):
+A shard of the sweep (locally; CI calls the shared `reusable-mutation.yml` from
+`.github/workflows/mutation.yml` with `auto-scope` + `auto-workspace`, so the
+`packages/zuraffa_sqlite` member is swept too):
 
 ```bash
 ./scripts/mutation_gate.sh --run mutation-scope.xml --shard 0/6 \

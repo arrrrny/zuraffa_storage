@@ -25,6 +25,20 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get
 
+      - name: Install the zfa CLI
+        # The proof gate is the fleet's boundary-rule authority. Pinned: the
+        # rule set is a contract, so a version bump is a deliberate change.
+        run: |
+          dart pub global activate zuraffa_codegen 8.0.0-dev.51
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+
+      - name: Proof check (root)
+        run: zfa proof check
+
+      - name: Proof check (zuraffa_sqlite)
+        working-directory: packages/zuraffa_sqlite
+        run: zfa proof check
+
       - name: Verify formatting
         run: dart format --set-exit-if-changed lib test
 
@@ -34,8 +48,11 @@ jobs:
       - name: Verify the public API golden
         run: ./tool/api_summary_regenerate.sh --check
 
-      - name: Test
-        run: dart test -j 2
+      - name: Test under the line-coverage floor
+        # One suite run, two verdicts: `zci coverage` drives the suite and
+        # exits 3 when it is red, so this replaces the plain test step without
+        # weakening it. The floor only ever rises; see coverage-floor.txt.
+        run: bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
 
       # packages/zuraffa_sqlite is a workspace member: one `dart pub get` at
       # the root resolved it, so only the native SQLite runtime is missing.
@@ -48,6 +65,8 @@ jobs:
       - name: Analyze package
         run: dart analyze --fatal-infos packages/zuraffa_sqlite
 
-      - name: Test package
+      - name: Test package under the line-coverage floor
         working-directory: packages/zuraffa_sqlite
-        run: dart test -j 2
+        env:
+          ZURAFFA_COVERAGE_PACKAGE: packages/zuraffa_sqlite
+        run: bash ../../scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
