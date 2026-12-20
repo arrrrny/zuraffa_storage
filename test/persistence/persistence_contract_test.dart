@@ -360,6 +360,37 @@ void main() {
       expect(refreshed.valueOrNull?.priceCents, 200);
     });
 
+    test('stale-while-revalidate on a miss fetches and persists', () async {
+      final clock = _Clock();
+      final policy = ZfaPersistencePolicy(
+        clock: clock.now,
+        ttls: {PriceSnapshot: const Duration(minutes: 15)},
+      );
+      final adapter = _priceAdapter(
+        backend: InMemoryZfaPersistenceAdapter(policy: policy),
+        policy: policy,
+      );
+      final reader = ZfaCacheReader<PriceSnapshot>(
+        adapter: adapter,
+        policy: policy,
+      );
+
+      final served = await reader.staleWhileRevalidate(
+        'a/1',
+        revalidate: () async => PriceSnapshot.fromTrusted(
+          id: 'a/1',
+          sellerId: 'a',
+          priceCents: 300,
+          capturedAt: 0,
+        ),
+      );
+      expect(served.freshness, Freshness.missing);
+      expect(served.value?.priceCents, 300);
+      // The fetched value was persisted for the next read.
+      final persisted = await adapter.read('a/1');
+      expect(persisted.valueOrNull?.priceCents, 300);
+    });
+
     test(
       'pending drains completed revalidations (no unbounded growth)',
       () async {
