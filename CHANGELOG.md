@@ -1,3 +1,8 @@
+## 8.0.0-dev.58 - 2026-12-21
+
+### Changed
+- Mono-version alignment to 8.0.0-dev.58: fleet deps and mutation toolchain floors move together.
+
 ## 8.0.0-dev.47 - 2026-12-17
 
 8.0.0-dev.47: zorphy 3.9.6 line alignment

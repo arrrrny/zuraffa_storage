@@ -1,6 +1,6 @@
 name: zuraffa_storage
 description: S3/MinIO storage capability for Zuraffa - MinioClient and the artifact-upload hooks (optional companion package; issue #1661).
-version: 8.0.0-dev.51
+version: 8.0.0-dev.58
 homepage: https://zuraffa.com
 repository: https://github.com/arrrrny/zuraffa_storage
 issue_tracker: https://github.com/arrrrny/zuraffa_storage/issues
@@ -15,7 +15,7 @@ dependencies:
   # maintained fork of the abandoned minio package (xml 7 compatible)
   zuraffa_minio: ^8.0.0-dev.51
   logging: ^1.3.0
-  zuraffa_core: ^8.0.0-dev.51
+  zuraffa_core: ^8.0.0-dev.58
   # generated @ZorphyEntity document parts import this at runtime
   zorphy_annotation: ^3.9.6
 
@@ -26,5 +26,5 @@ dev_dependencies:
   lints: ^6.1.0
   # Generates/checks the committed api.txt public-API golden.
   api_summary: ^1.3.1
-  zuraffa_mutation_gate: ^0.12.2
+  zuraffa_mutation_gate: ^0.18.2
   mutation_test: ^1.8.1
