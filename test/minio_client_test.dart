@@ -35,8 +35,19 @@ void main() {
       );
     });
 
-    test('AccessDenied maps to PolicyDeniedFailure', () {
+    test('a raw mid-stream AccessDenied maps to PolicyDeniedFailure', () {
+      // The live delegate classifies by HTTP status and answers
+      // UnauthenticatedFailure for a 403; this raw shape only survives a
+      // byte-stream error raised while the body is consumed.
       expect(map(_s3Error('AccessDenied')), isA<PolicyDeniedFailure>());
+    });
+
+    test('the vendor-typed 403 failure is propagated unchanged', () {
+      final failure = AppFailure.unauthenticated(
+        message: 'AccessDenied',
+        code: 's3.403',
+      );
+      expect(map(failure), same(failure));
     });
 
     test('NoSuchKey maps to NotFoundFailure', () {

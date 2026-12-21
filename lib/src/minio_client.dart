@@ -12,13 +12,18 @@ import 'package:zuraffa_minio/minio.dart' as official;
 ///
 /// Every fallible method takes the caller's [ZfaContext] as its trailing
 /// `context` argument (the `ZFA006` context-last convention) and answers a
-/// typed [Result] instead of throwing: transport errors become
-/// [NetworkFailure] (`reason` + `vendorCode`), deadlines become
-/// [TimeoutFailure], an S3 403 `AccessDenied` becomes [PolicyDeniedFailure],
-/// invalid credentials (an S3 401, `InvalidAccessKeyId` or
-/// `SignatureDoesNotMatch`) become [UnauthenticatedFailure], and an S3 404
-/// becomes [NotFoundFailure]. [getObject] and [statObject] answer `Ok(null)`
-/// for a missing object instead of an error.
+/// typed [Result] instead of throwing. The `zuraffa_minio` delegate classifies
+/// S3 answers by HTTP status before the wrapper sees them: 401 and 403 become
+/// [UnauthenticatedFailure] (a 403 `AccessDenied` included), 404
+/// [NotFoundFailure], 429 [RateLimitFailure] and 5xx [StorageFailure];
+/// transport errors become [NetworkFailure] (`reason` + `vendorCode`), and
+/// deadlines [TimeoutFailure]. That typed failure is propagated unchanged and
+/// carries no operation name — the wrapper's warning log names the operation.
+/// [MinioClient.mapFailure]'s S3-code-aware mapping ([PolicyDeniedFailure] for
+/// a raw `AccessDenied`, for instance) applies only to the raw
+/// `MinioS3Error`s a byte stream can still raise while its body is consumed.
+/// [getObject] and [statObject] answer `Ok(null)` for a missing object instead
+/// of an error.
 abstract interface class ObjectStoragePort {
   /// Stable port identifier.
   String get id;
@@ -451,6 +456,10 @@ class MinioClient implements ObjectStoragePort {
             bytesBuilder.add(chunk);
           }
         } on official.MinioS3Error catch (error) {
+          // A byte-stream error raised while the body is consumed is still
+          // the raw MinioS3Error (zuraffa_minio's streamed-operation caveat):
+          // when the object disappears between the open and the read, the
+          // mid-stream NoSuchKey/404 keeps the missing-object contract.
           if (isMissingObject(error)) return null;
           rethrow;
         }
