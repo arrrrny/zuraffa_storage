@@ -489,15 +489,15 @@
     },
     {
       "name": "zorphy_annotation",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.9.6",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.10.2",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_core",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.51",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.58",
       "packageUri": "lib/",
-      "languageVersion": "3.13"
+      "languageVersion": "3.14"
     },
     {
       "name": "zuraffa_minio",
@@ -507,7 +507,7 @@
     },
     {
       "name": "zuraffa_mutation_gate",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.12.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.18.2",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
