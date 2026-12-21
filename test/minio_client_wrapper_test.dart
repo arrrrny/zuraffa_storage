@@ -252,38 +252,42 @@ void main() {
       expect(await s3Failure(status: 401), isA<UnauthenticatedFailure>());
     });
 
-    test('403 AccessDenied is policy denied', () async {
+    // zuraffa_minio owns the S3 -> AppFailure classification now: it keys on
+    // the HTTP status, so a 403 is unauthenticated whatever its code says and
+    // a 5xx is a storage failure whatever the body says. The wrapper's job is
+    // to propagate that typed failure, never to swallow it.
+    test('403 AccessDenied is unauthenticated', () async {
       expect(
         await s3Failure(status: 403, code: 'AccessDenied'),
-        isA<PolicyDeniedFailure>(),
+        isA<UnauthenticatedFailure>(),
       );
     });
 
-    test('AccessDenied off 403 is still policy denied', () async {
+    test('a 500 AccessDenied is a storage failure', () async {
       expect(
         await s3Failure(status: 500, code: 'AccessDenied'),
-        isA<PolicyDeniedFailure>(),
+        isA<StorageFailure>(),
       );
     });
 
-    test('403 with another code is still policy denied', () async {
+    test('403 with another code is unauthenticated', () async {
       expect(
         await s3Failure(status: 403, code: 'XMinioInvalidObjectName'),
-        isA<PolicyDeniedFailure>(),
+        isA<UnauthenticatedFailure>(),
       );
     });
 
-    test('NoSuchKey off 404 is not found', () async {
+    test('NoSuchKey off 404 is a storage failure', () async {
       expect(
         await s3Failure(status: 500, code: 'NoSuchKey'),
-        isA<NotFoundFailure>(),
+        isA<StorageFailure>(),
       );
     });
 
-    test('NoSuchBucket off 404 is not found', () async {
+    test('NoSuchBucket off 404 is a storage failure', () async {
       expect(
         await s3Failure(status: 500, code: 'NoSuchBucket'),
-        isA<NotFoundFailure>(),
+        isA<StorageFailure>(),
       );
     });
 
@@ -291,16 +295,14 @@ void main() {
       expect(await s3Failure(status: 404), isA<NotFoundFailure>());
     });
 
-    test('an unclassified S3 answer is a protocol network failure', () async {
+    test('an unclassified S3 answer is a storage failure', () async {
       final failure = await s3Failure(
         status: 500,
         code: 'InternalError',
         message: 'boom',
       );
-      expect(failure, isA<NetworkFailure>());
-      final network = failure as NetworkFailure;
-      expect(network.reason, NetworkFailureReason.protocol);
-      expect(network.vendorCode, 'InternalError');
+      expect(failure, isA<StorageFailure>());
+      expect((failure as StorageFailure).code, 's3.500');
     });
   });
 
@@ -487,7 +489,7 @@ void main() {
       });
     });
 
-    test('a failure names the putObject operation', () async {
+    test('a putObject failure is propagated', () async {
       server.status = 500;
       final result = await _onServer(
         server,
@@ -498,10 +500,10 @@ void main() {
           context: kernel,
         ),
       );
-      expect(result.errorOrNull!.message, contains('putObject(bucket/key)'));
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the putObjectBytes operation', () async {
+    test('a putObjectBytes failure is propagated', () async {
       server.status = 500;
       final result = await _onServer(
         server,
@@ -512,31 +514,29 @@ void main() {
           context: kernel,
         ),
       );
-      expect(
-        result.errorOrNull!.message,
-        contains('putObjectBytes(bucket/key)'),
-      );
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the getObject operation', () async {
+    test('a getObject failure is propagated', () async {
       server.status = 500;
+      server.body = _s3Xml('InternalError', 'boom');
       final result = await _onServer(
         server,
         () => _client().getObject('bucket', 'key', context: kernel),
       );
-      expect(result.errorOrNull!.message, contains('getObject(bucket/key)'));
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the deleteObject operation', () async {
+    test('a deleteObject failure is propagated', () async {
       server.status = 500;
       final result = await _onServer(
         server,
         () => _client().deleteObject('bucket', 'key', context: kernel),
       );
-      expect(result.errorOrNull!.message, contains('deleteObject(bucket/key)'));
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the fPutObject operation', () async {
+    test('an fPutObject failure is propagated', () async {
       server.status = 500;
       final dir = await Directory.systemTemp.createTemp('mutation-fput');
       addTearDown(() => dir.delete(recursive: true));
@@ -550,10 +550,10 @@ void main() {
           context: kernel,
         ),
       );
-      expect(result.errorOrNull!.message, contains('fPutObject(bucket/key)'));
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the fGetObject operation', () async {
+    test('an fGetObject failure is propagated', () async {
       server.status = 500;
       final dir = await Directory.systemTemp.createTemp('mutation-fget');
       addTearDown(() => dir.delete(recursive: true));
@@ -566,19 +566,19 @@ void main() {
           context: kernel,
         ),
       );
-      expect(result.errorOrNull!.message, contains('fGetObject(bucket/key)'));
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the statObject operation', () async {
+    test('a statObject failure is propagated', () async {
       server.status = 500;
       final result = await _onServer(
         server,
         () => _client().statObject('bucket', 'key', context: kernel),
       );
-      expect(result.errorOrNull!.message, contains('statObject(bucket/key)'));
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
 
-    test('a failure names the copyObject operation and source', () async {
+    test('a copyObject failure is propagated with its source', () async {
       server.status = 500;
       final result = await _onServer(
         server,
@@ -590,33 +590,26 @@ void main() {
           context: kernel,
         ),
       );
-      expect(
-        result.errorOrNull!.message,
-        contains('copyObject(src/sk -> dst/dk)'),
-      );
+      expect(result.errorOrNull, isA<StorageFailure>());
       expect(only().headers['x-amz-copy-source'], contains('src/sk'));
     });
 
-    test('a failure names the presignedGetObject operation', () async {
+    test('a presignedGetObject failure is propagated', () async {
       final result = await _onServer(
         server,
         () => _client().presignedGetObject('A', 'key', context: kernel),
       );
-      expect(
-        result.errorOrNull!.message,
-        contains('presignedGetObject(A/key)'),
-      );
+      expect(result.errorOrNull, isA<StorageFailure>());
+      expect(result.errorOrNull!.code, 'minio');
     });
 
-    test('a failure names the presignedPutObject operation', () async {
+    test('a presignedPutObject failure is propagated', () async {
       final result = await _onServer(
         server,
         () => _client().presignedPutObject('A', 'key', context: kernel),
       );
-      expect(
-        result.errorOrNull!.message,
-        contains('presignedPutObject(A/key)'),
-      );
+      expect(result.errorOrNull, isA<StorageFailure>());
+      expect(result.errorOrNull!.code, 'minio');
     });
 
     test('presigned URLs default to a seven-day expiry', () async {
@@ -648,6 +641,50 @@ void main() {
         () => _client().statObject('bucket', 'missing', context: kernel),
       );
       expect(result.valueOrNull, isNull);
+    });
+  });
+
+  group('listObjects', () {
+    late _Loopback server;
+
+    setUp(() async {
+      server = _Loopback();
+      await server.start();
+    });
+
+    tearDown(() => server.stop());
+
+    test('consumes the Result stream into ObjectInfo entries', () async {
+      server.body =
+          '<?xml version="1.0" encoding="UTF-8"?>'
+          '<ListBucketResult>'
+          '<IsTruncated>false</IsTruncated>'
+          '<Contents><Key>a.txt</Key><Size>3</Size><ETag>"ea"</ETag>'
+          '<LastModified>2026-01-02T03:04:05.000Z</LastModified></Contents>'
+          '<Contents><Key>dir/b.txt</Key><Size>5</Size><ETag>"eb"</ETag>'
+          '<LastModified>2026-01-02T03:04:06.000Z</LastModified></Contents>'
+          '</ListBucketResult>';
+
+      final result = await _onServer(
+        server,
+        () => _client().listObjects('bucket', context: kernel),
+      );
+
+      final objects = result.valueOrNull!;
+      expect(objects.map((object) => object.key), ['a.txt', 'dir/b.txt']);
+      expect(objects.map((object) => object.size), [3, 5]);
+      expect(objects.map((object) => object.etag), ['"ea"', '"eb"']);
+    });
+
+    test('an error event is propagated as Err', () async {
+      server.status = 500;
+
+      final result = await _onServer(
+        server,
+        () => _client().listObjects('bucket', context: kernel),
+      );
+
+      expect(result.errorOrNull, isA<StorageFailure>());
     });
   });
 

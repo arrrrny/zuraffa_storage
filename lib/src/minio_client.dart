@@ -12,13 +12,18 @@ import 'package:zuraffa_minio/minio.dart' as official;
 ///
 /// Every fallible method takes the caller's [ZfaContext] as its trailing
 /// `context` argument (the `ZFA006` context-last convention) and answers a
-/// typed [Result] instead of throwing: transport errors become
-/// [NetworkFailure] (`reason` + `vendorCode`), deadlines become
-/// [TimeoutFailure], an S3 403 `AccessDenied` becomes [PolicyDeniedFailure],
-/// invalid credentials (an S3 401, `InvalidAccessKeyId` or
-/// `SignatureDoesNotMatch`) become [UnauthenticatedFailure], and an S3 404
-/// becomes [NotFoundFailure]. [getObject] and [statObject] answer `Ok(null)`
-/// for a missing object instead of an error.
+/// typed [Result] instead of throwing. The `zuraffa_minio` delegate classifies
+/// S3 answers by HTTP status before the wrapper sees them: 401 and 403 become
+/// [UnauthenticatedFailure] (a 403 `AccessDenied` included), 404
+/// [NotFoundFailure], 429 [RateLimitFailure] and 5xx [StorageFailure];
+/// transport errors become [NetworkFailure] (`reason` + `vendorCode`), and
+/// deadlines [TimeoutFailure]. That typed failure is propagated unchanged and
+/// carries no operation name — the wrapper's warning log names the operation.
+/// [MinioClient.mapFailure]'s S3-code-aware mapping ([PolicyDeniedFailure] for
+/// a raw `AccessDenied`, for instance) applies only to the raw
+/// `MinioS3Error`s a byte stream can still raise while its body is consumed.
+/// [getObject] and [statObject] answer `Ok(null)` for a missing object instead
+/// of an error.
 abstract interface class ObjectStoragePort {
   /// Stable port identifier.
   String get id;
@@ -152,14 +157,21 @@ class MinioClient implements ObjectStoragePort {
     required this.secretKey,
     this.region = 'us-east-1',
     this.pathStyle = true,
-  }) : _delegate = official.Minio(
-         endPoint: _stripScheme(endpoint),
-         accessKey: accessKey,
-         secretKey: secretKey,
-         region: region,
-         useSSL: endpoint.startsWith('https'),
-         pathStyle: pathStyle,
-       );
+  }) : _delegate =
+           official.Minio.create(
+             endPoint: _stripScheme(endpoint),
+             accessKey: accessKey,
+             secretKey: secretKey,
+             region: region,
+             useSSL: endpoint.startsWith('https'),
+             pathStyle: pathStyle,
+           ).getOrElse(
+             () => throw ArgumentError.value(
+               endpoint,
+               'endpoint',
+               'not a valid MinIO endpoint',
+             ),
+           );
 
   @override
   String get id => 'minio-object-storage';
@@ -167,6 +179,14 @@ class MinioClient implements ObjectStoragePort {
   static String _stripScheme(String url) {
     return url.replaceFirst(RegExp(r'^https?://'), '');
   }
+
+  /// Unwraps a typed MinIO [Result], rethrowing its [AppFailure].
+  ///
+  /// The enclosing [_guard] then handles it exactly like a transport error:
+  /// the failure keeps its variant (it is already typed) and is logged with
+  /// the operation name.
+  static T _unwrap<T>(Result<T, AppFailure> result) =>
+      result.fold((value) => value, (failure) => throw failure);
 
   /// Runs [body] under the caller's context and normalizes every error.
   Future<Result<T, AppFailure>> _guard<T>({
@@ -309,7 +329,7 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'bucketExists($bucket)',
-      body: () => _delegate.bucketExists(bucket),
+      body: () async => _unwrap(await _delegate.bucketExists(bucket)),
     );
   }
 
@@ -325,7 +345,7 @@ class MinioClient implements ObjectStoragePort {
     final created = await _guard(
       context: context,
       operation: 'makeBucket($bucket)',
-      body: () => _delegate.makeBucket(bucket, region),
+      body: () async => _unwrap(await _delegate.makeBucket(bucket, region)),
     );
     if (created case Ok()) return const Ok<void, AppFailure>(null);
     final exists = await bucketExists(bucket, context: context);
@@ -348,7 +368,7 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'removeBucket($bucket)',
-      body: () => _delegate.removeBucket(bucket),
+      body: () async => _unwrap(await _delegate.removeBucket(bucket)),
     );
   }
 
@@ -360,7 +380,7 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'getBucketRegion($bucket)',
-      body: () => _delegate.getBucketRegion(bucket),
+      body: () async => _unwrap(await _delegate.getBucketRegion(bucket)),
     );
   }
 
@@ -382,11 +402,13 @@ class MinioClient implements ObjectStoragePort {
       operation: 'putObject($bucket/$key)',
       body: () async {
         final bytes = utf8.encode(data);
-        await _delegate.putObject(
-          bucket,
-          key,
-          Stream.value(Uint8List.fromList(bytes)),
-          metadata: _withContentType(metadata, contentType),
+        _unwrap(
+          await _delegate.putObject(
+            bucket,
+            key,
+            Stream.value(Uint8List.fromList(bytes)),
+            metadata: _withContentType(metadata, contentType),
+          ),
         );
       },
     );
@@ -404,11 +426,13 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'putObjectBytes($bucket/$key)',
-      body: () => _delegate.putObject(
-        bucket,
-        key,
-        Stream.value(bytes),
-        metadata: _withContentType(metadata, contentType),
+      body: () async => _unwrap(
+        await _delegate.putObject(
+          bucket,
+          key,
+          Stream.value(bytes),
+          metadata: _withContentType(metadata, contentType),
+        ),
       ),
     );
   }
@@ -425,11 +449,17 @@ class MinioClient implements ObjectStoragePort {
       body: () async {
         final bytesBuilder = BytesBuilder(copy: false);
         try {
-          final stream = await _delegate.getObject(bucket, key);
+          final opened = await _delegate.getObject(bucket, key);
+          if (opened.errorOrNull is NotFoundFailure) return null;
+          final stream = _unwrap(opened);
           await for (final chunk in stream) {
             bytesBuilder.add(chunk);
           }
         } on official.MinioS3Error catch (error) {
+          // A byte-stream error raised while the body is consumed is still
+          // the raw MinioS3Error (zuraffa_minio's streamed-operation caveat):
+          // when the object disappears between the open and the read, the
+          // mid-stream NoSuchKey/404 keeps the missing-object contract.
           if (isMissingObject(error)) return null;
           rethrow;
         }
@@ -447,7 +477,7 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'deleteObject($bucket/$key)',
-      body: () => _delegate.removeObject(bucket, key),
+      body: () async => _unwrap(await _delegate.removeObject(bucket, key)),
     );
   }
 
@@ -460,7 +490,7 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'deleteObjects($bucket)',
-      body: () => _delegate.removeObjects(bucket, keys),
+      body: () async => _unwrap(await _delegate.removeObjects(bucket, keys)),
     );
   }
 
@@ -479,11 +509,13 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'fPutObject($bucket/$key)',
-      body: () => _delegate.fPutObject(
-        bucket,
-        key,
-        filePath,
-        metadata: _sanitizeMetadata(metadata),
+      body: () async => _unwrap(
+        await _delegate.fPutObject(
+          bucket,
+          key,
+          filePath,
+          metadata: _sanitizeMetadata(metadata),
+        ),
       ),
     );
   }
@@ -498,7 +530,8 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'fGetObject($bucket/$key)',
-      body: () => _delegate.fGetObject(bucket, key, filePath),
+      body: () async =>
+          _unwrap(await _delegate.fGetObject(bucket, key, filePath)),
     );
   }
 
@@ -516,20 +549,17 @@ class MinioClient implements ObjectStoragePort {
       context: context,
       operation: 'statObject($bucket/$key)',
       body: () async {
-        try {
-          final stat = await _delegate.statObject(bucket, key);
-          return ObjectStat(
-            etag: stat.etag ?? '',
-            size: stat.size ?? 0,
-            lastModified: stat.lastModified,
-            metadata:
-                stat.metaData?.map((k, v) => MapEntry(k, v ?? '')) ??
-                <String, String>{},
-          );
-        } on official.MinioS3Error catch (error) {
-          if (isMissingObject(error)) return null;
-          rethrow;
-        }
+        final statResult = await _delegate.statObject(bucket, key);
+        if (statResult.errorOrNull is NotFoundFailure) return null;
+        final stat = _unwrap(statResult);
+        return ObjectStat(
+          etag: stat.etag ?? '',
+          size: stat.size ?? 0,
+          lastModified: stat.lastModified,
+          metadata:
+              stat.metaData?.map((k, v) => MapEntry(k, v ?? '')) ??
+              <String, String>{},
+        );
       },
     );
   }
@@ -545,8 +575,9 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'copyObject($srcBucket/$srcKey -> $destBucket/$destKey)',
-      body: () =>
-          _delegate.copyObject(destBucket, destKey, '$srcBucket/$srcKey'),
+      body: () async => _unwrap(
+        await _delegate.copyObject(destBucket, destKey, '$srcBucket/$srcKey'),
+      ),
     );
   }
 
@@ -571,7 +602,7 @@ class MinioClient implements ObjectStoragePort {
           prefix: prefix ?? '',
           recursive: recursive,
         )) {
-          for (final obj in chunk.objects) {
+          for (final obj in _unwrap(chunk).objects) {
             results.add(
               ObjectInfo(
                 key: obj.key ?? '',
@@ -601,7 +632,9 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'presignedGetObject($bucket/$key)',
-      body: () => _delegate.presignedGetObject(bucket, key, expires: expires),
+      body: () async => _unwrap(
+        await _delegate.presignedGetObject(bucket, key, expires: expires),
+      ),
     );
   }
 
@@ -615,7 +648,9 @@ class MinioClient implements ObjectStoragePort {
     return _guard(
       context: context,
       operation: 'presignedPutObject($bucket/$key)',
-      body: () => _delegate.presignedPutObject(bucket, key, expires: expires),
+      body: () async => _unwrap(
+        await _delegate.presignedPutObject(bucket, key, expires: expires),
+      ),
     );
   }
 
