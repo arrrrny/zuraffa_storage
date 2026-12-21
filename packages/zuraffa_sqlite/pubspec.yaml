@@ -1,6 +1,6 @@
 name: zuraffa_sqlite
 description: SQLite-backed durable storage adapters for the Zuraffa v8 kernel - the native package:sqlite3 persistences for ZfaStoreAdapter, the WAL journal, the sync outbox, idempotency and the durable task store.
-version: 8.0.0-dev.58
+version: 8.0.0-dev.59
 homepage: https://zuraffa.com
 repository: https://github.com/arrrrny/zuraffa_storage
 issue_tracker: https://github.com/arrrrny/zuraffa_storage/issues

@@ -1,3 +1,13 @@
+## 8.0.0-dev.59 - 2026-12-21
+
+### Changed
+- Consume `zuraffa_minio` 8.0.0-dev.59: its S3/XML boundary models are now
+  `@ZorphyValue` archetypes with generated wire codecs, and the S3 `Object`
+  payload type is renamed `S3Object`. The `Error` model exposes only
+  `Error.fromTrusted`, so the failure-mapping test builds it that way.
+- Mono-version alignment to 8.0.0-dev.59 (workspace member included).
+  `zuraffa_core` stays at the published latest, `^8.0.0-dev.58`.
+
 ## 8.0.0-dev.58 - 2026-12-21
 
 ### Changed
