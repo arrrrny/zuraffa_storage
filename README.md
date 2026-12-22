@@ -107,6 +107,11 @@ its configuration:
   (`--run`, `--shard`, `--report`, `--emit-shard-config`, `--emit-changed-config`,
   `--measure-weights`, `--aggregate-shards`).
 
+The adapter sweeps with `zuraffa_mutation_test`, the engine
+`zuraffa_mutation_gate` 0.18.x drives; the pinned CI caller still runs upstream
+`mutation_test` 1.8.1. Both engines are dev dependencies until
+`.github/workflows/mutation.yml` moves to a post-0.18.0 pin.
+
 Sweep and grade the whole scope locally:
 
 ```bash
