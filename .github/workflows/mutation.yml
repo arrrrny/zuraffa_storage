@@ -2,10 +2,16 @@
 # `zuraffa_mutation_gate` engine.
 #
 # The caller owns no sweep logic: `reusable-mutation.yml` resolves the scope,
-# sweeps it and grades the report. `auto-workspace` routes every changed file
-# to its nearest enclosing package's test command, so the
-# `packages/zuraffa_sqlite` workspace member is swept by its own suite, not
-# silently dropped from the root package's scope.
+# sweeps it and grades the report.
+#
+# The scope is the curated `mutation-scope.xml` (auto-scope: false), the
+# manifest this repo documents in README.md: it owns the swept files, the
+# equivalent-mutant proofs, and the full-suite command. `--auto-scope` bypassed
+# it: it re-discovered every hand-written source and dropped the curated
+# excludes, and it pulled the `packages/zuraffa_sqlite` member into the root
+# gate, whose emitted per-package routing the `mutation_test` runner ignores --
+# member mutants were graded against the root suite and survived 417/417,
+# failing the 100% floor on every member-touching diff (issue #31).
 #
 # `mode: diff` sweeps the changed slice of a PR (and of a pushed range on
 # master). The local shard tooling in `scripts/mutation_gate.sh`,
@@ -26,6 +32,5 @@ jobs:
     uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@dc053b07798d06e69983e57ddba59877a86eeeb0
     with:
       mode: diff
-      auto-scope: true
-      auto-workspace: true
+      auto-scope: false
       min-kill-rate: 100
