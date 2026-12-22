@@ -32,3 +32,9 @@ dev_dependencies:
   # Both stay until .github/workflows/mutation.yml moves to a post-0.18.0 pin.
   mutation_test: ^1.8.1
   zuraffa_mutation_test: ^2.0.2
+
+# Fleet dev policy: xml pinned to the latest release; sibling fleet
+# checkouts resolve not-yet-published constraints locally.
+# dependency_overrides are stripped on publish.
+dependency_overrides:
+  xml: 7.1.0

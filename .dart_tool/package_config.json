@@ -501,13 +501,19 @@
     },
     {
       "name": "zuraffa_minio",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_minio-8.0.0-dev.51",
+      "rootUri": "../../zuraffa_minio",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_mutation_gate",
       "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.18.2",
+      "packageUri": "lib/",
+      "languageVersion": "3.13"
+    },
+    {
+      "name": "zuraffa_mutation_test",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.2",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
