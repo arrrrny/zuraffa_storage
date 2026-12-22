@@ -129,7 +129,9 @@ engine the CI caller pins directly; grade a report with
 dart run mutation_test -o mutation-out mutation-scope.xml
 ```
 
-The member's sweep, with the same engine:
+The member's sweep, with the same engine (CI runs the curated
+`mutation-scope.xml` with `auto-scope: false` via
+`.github/workflows/mutation.yml`, and the member's own job beside it):
 
 ```bash
 dart run mutation_test -o mutation-out/sqlite mutation-scope-sqlite.xml
