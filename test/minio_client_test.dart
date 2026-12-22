@@ -12,7 +12,7 @@ import 'package:zuraffa_storage/zuraffa_storage.dart';
 
 official.MinioS3Error _s3Error(String code) => official.MinioS3Error(
   'S3 said $code',
-  official.Error(code, null, 'S3 said $code', null),
+  official.Error.fromTrusted(code: code, message: 'S3 said $code'),
 );
 
 void main() {
