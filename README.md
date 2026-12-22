@@ -118,8 +118,9 @@ owns only its configuration:
   (`--run`, `--shard`, `--report`, `--emit-shard-config`, `--emit-changed-config`,
   `--measure-weights`, `--aggregate-shards`).
 
-Sweep and grade the whole scope locally. The adapter's sweep path drives the
-Zuraffa engine, which this repository does not depend on yet
+Sweep and grade the whole scope locally. The adapter's engine-driven
+subcommands (`--run`, `--measure-weights`) drive the Zuraffa engine, which this
+repository does not depend on yet
 ([#34](https://github.com/arrrrny/zuraffa_storage/issues/34)), so invoke the
 engine the CI caller pins directly; grade a report with
 `./scripts/mutation_gate.sh --report <xunit> --scope <manifest>`:
@@ -128,14 +129,7 @@ engine the CI caller pins directly; grade a report with
 dart run mutation_test -o mutation-out mutation-scope.xml
 ```
 
-A shard of the sweep:
-
-```bash
-./scripts/mutation_gate.sh --run mutation-scope.xml --shard 0/6 \
-  --weights mutation-weights.txt --out mutation-out/shard-0
-```
-
-The member's sweep, with the engine the CI caller pins:
+The member's sweep, with the same engine:
 
 ```bash
 dart run mutation_test -o mutation-out/sqlite mutation-scope-sqlite.xml
