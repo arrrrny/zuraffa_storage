@@ -113,9 +113,10 @@ Sweep and grade the whole scope locally:
 ./scripts/mutation_gate.sh --run mutation-scope.xml --out mutation-out
 ```
 
-A shard of the sweep (locally; CI calls the shared `reusable-mutation.yml` from
-`.github/workflows/mutation.yml` with `auto-scope` + `auto-workspace`, so the
-`packages/zuraffa_sqlite` member is swept too):
+A shard of the sweep (locally; CI runs the curated `mutation-scope.xml` from
+`.github/workflows/mutation.yml` with `auto-scope: false`; the
+`packages/zuraffa_sqlite` member is a separate package and its mutation
+coverage / per-package routing is tracked in #31):
 
 ```bash
 ./scripts/mutation_gate.sh --run mutation-scope.xml --shard 0/6 \

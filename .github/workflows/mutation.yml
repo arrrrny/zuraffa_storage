@@ -8,10 +8,11 @@
 # manifest this repo documents in README.md: it owns the swept files, the
 # equivalent-mutant proofs, and the full-suite command. `--auto-scope` bypassed
 # it: it re-discovered every hand-written source and dropped the curated
-# excludes, and it pulled the `packages/zuraffa_sqlite` member into the root
-# gate, whose emitted per-package routing the `mutation_test` runner ignores --
-# member mutants were graded against the root suite and survived 417/417,
-# failing the 100% floor on every member-touching diff (issue #31).
+# excludes. `--auto-workspace` (also dropped) pulled the `packages/zuraffa_sqlite`
+# member into the root gate, whose emitted per-package routing the
+# `mutation_test` runner ignores -- member mutants were graded against the root
+# suite and survived 417/417, failing the 100% floor on every member-touching
+# diff (issue #31).
 #
 # `mode: diff` sweeps the changed slice of a PR (and of a pushed range on
 # master). The local shard tooling in `scripts/mutation_gate.sh`,
