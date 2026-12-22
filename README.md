@@ -92,14 +92,25 @@ own floor at `packages/zuraffa_sqlite/coverage-floor.txt`; set
 
 ### Mutation gate
 
-The hand-written sources under `lib/` are held to a **100% mutation** gate:
-every mutant `mutation_test` generates must be killed by the suite. The model
-lives in the shared `zuraffa_mutation_gate` package; this repository owns only
-its configuration:
+Two gates, one per package:
 
-- `mutation-scope.xml` — the swept files (the hand-written half of `lib/`;
-  generated `*.zorphy.dart` parts are out of scope and covered by the suite)
-  and the per-mutant test command.
+- **root** (`mutation-scope.xml`, the `mutation` job in
+  `.github/workflows/mutation.yml`) holds the hand-written sources under
+  `lib/` to a **100%** floor: every mutant `mutation_test` generates must be
+  killed by the suite.
+- **member** (`mutation-scope-sqlite.xml`, the `mutation-sqlite` job) sweeps
+  `packages/zuraffa_sqlite` with the member's own suite and a **ratchet**
+  floor: `min-kill-rate` starts at the measured rate and only goes up. Kill
+  survivors, raise the number in the same PR. The member needs its own gate
+  because the root suite never imports it, so a member mutant graded by the
+  root suite survives by construction (issue #31).
+
+The model lives in the shared `zuraffa_mutation_gate` package; this repository
+owns only its configuration:
+
+- `mutation-scope.xml` / `mutation-scope-sqlite.xml` — the swept files (the
+  hand-written half of each package's `lib/`; generated `*.zorphy.dart` parts
+  are out of scope and covered by the suite) and the per-mutant test command.
 - `mutation-weights.txt` — the measured mutant mass per file, used to balance
   shards. Regenerate it when the scope changes:
   `./scripts/mutation_gate.sh --measure-weights mutation-weights.txt --out mutation-out`
@@ -107,24 +118,33 @@ its configuration:
   (`--run`, `--shard`, `--report`, `--emit-shard-config`, `--emit-changed-config`,
   `--measure-weights`, `--aggregate-shards`).
 
-Sweep and grade the whole scope locally:
+Sweep and grade the whole scope locally. The adapter's sweep path drives the
+Zuraffa engine, which this repository does not depend on yet
+([#34](https://github.com/arrrrny/zuraffa_storage/issues/34)), so invoke the
+engine the CI caller pins directly; grade a report with
+`./scripts/mutation_gate.sh --report <xunit> --scope <manifest>`:
 
 ```bash
-./scripts/mutation_gate.sh --run mutation-scope.xml --out mutation-out
+dart run mutation_test -o mutation-out mutation-scope.xml
 ```
 
-A shard of the sweep (locally; CI calls the shared `reusable-mutation.yml` from
-`.github/workflows/mutation.yml` with `auto-scope` + `auto-workspace`, so the
-`packages/zuraffa_sqlite` member is swept too):
+A shard of the sweep:
 
 ```bash
 ./scripts/mutation_gate.sh --run mutation-scope.xml --shard 0/6 \
   --weights mutation-weights.txt --out mutation-out/shard-0
 ```
 
-`test/release/mutation_scope_inventory_test.dart` keeps the scope honest: every
-hand-written source is listed, no generated part is, every entry exists, the
-command is the full suite, and the weights table names exactly the scope.
+The member's sweep, with the engine the CI caller pins:
+
+```bash
+dart run mutation_test -o mutation-out/sqlite mutation-scope-sqlite.xml
+```
+
+`test/release/mutation_scope_inventory_test.dart` keeps both scopes honest:
+every hand-written source is listed, no generated part is, every entry exists,
+each scope declares its package's full suite, and the weights table names
+exactly the root scope.
 
 See [PUBLISH.md](PUBLISH.md) before releasing.
 

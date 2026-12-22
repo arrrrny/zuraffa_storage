@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-scope-sqlite.xml — the `packages/zuraffa_sqlite` member's own
+  mutation gate.
+
+  The member is a separate package with its own suite. The root gate sweeps
+  only the root package (`mutation-scope.xml`), because the root suite never
+  imports the member: a member mutant graded by the root suite survives by
+  construction (issue #31). This manifest sweeps the member's hand-written
+  sources with the member's own command instead.
+
+  Paths are spelled from the repository root (the directory the gate runs
+  in), and the command runs in the member's directory. A new hand-written
+  member source MUST be added here in the same PR that adds it;
+  `test/release/mutation_scope_inventory_test.dart` enforces the list.
+
+  The floor is a RATCHET: `min-kill-rate` in `.github/workflows/mutation.yml`
+  is the measured rate, and it only goes up. Kill the survivors it names and
+  raise the floor in the same PR.
+-->
+<mutations version="1.2">
+  <files>
+    <file>packages/zuraffa_sqlite/lib/zuraffa_sqlite.dart</file>
+    <file>packages/zuraffa_sqlite/lib/src/sqlite_durable_storage.dart</file>
+    <file>packages/zuraffa_sqlite/lib/src/sqlite_store_adapter.dart</file>
+    <file>packages/zuraffa_sqlite/lib/src/sqlite_store_rows.dart</file>
+    <file>packages/zuraffa_sqlite/lib/src/zuraffa_sqlite_module.dart</file>
+  </files>
+  <package root="packages/zuraffa_sqlite" test-command="dart test -j 2"/>
+  <commands>
+    <command group="test" expected-return="0" working-directory="packages/zuraffa_sqlite" timeout="900">dart test -j 2</command>
+  </commands>
+  <exclude>
+    <!--
+      Hostile mutant (SqliteDurableStorage._pidAlive,
+      sqlite_durable_storage.dart): the lock-liveness probe is
+      `Process.runSync('kill', ['-0', '$pid'])` -- signal 0 checks a pid
+      without touching it. Mutating `'-0'` to `'+0'` makes the first argument
+      parse as pid 0, so the child runs `kill(0, SIGTERM)`: it signals the WHOLE
+      process group, which is the sweep runner's group, and the sweep is
+      terminated (exit 143, no report) instead of grading the mutant. No test
+      can kill this mutant without killing its own runner, so it is excluded
+      with this proof instead. The live liveness branch is pinned by the
+      member's lock tests.
+    -->
+    <regex pattern="'-0'"/>
+  </exclude>
+</mutations>
