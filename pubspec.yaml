@@ -1,6 +1,6 @@
 name: zuraffa_storage
 description: S3/MinIO storage capability for Zuraffa - MinioClient and the artifact-upload hooks (optional companion package; issue #1661).
-version: 8.0.0-dev.59
+version: 8.0.0-dev.60
 homepage: https://zuraffa.com
 repository: https://github.com/arrrrny/zuraffa_storage
 issue_tracker: https://github.com/arrrrny/zuraffa_storage/issues
@@ -13,29 +13,30 @@ workspace:
 
 dependencies:
   # maintained fork of the abandoned minio package (xml 7 compatible)
-  zuraffa_minio: ^8.0.0-dev.59
+  zuraffa_minio: ^8.0.0-dev.60
   logging: ^1.3.0
   zuraffa_core: ^8.0.0-dev.58
   # generated @ZorphyEntity document parts import this at runtime
-  zorphy_annotation: ^3.9.6
+  zorphy_annotation: ^3.11.0
 
 dev_dependencies:
   test: ^1.34.0
-  zorphy: ^3.9.6
+  zorphy: ^3.11.0
   build_runner: ^2.17.2
   lints: ^6.1.0
   # Generates/checks the committed api.txt public-API golden.
   api_summary: ^1.3.1
-  zuraffa_mutation_gate: ^0.18.2
+  zuraffa_mutation_gate: ^0.18.5
   # The gate 0.18.x sweeps with the maintained engine, while the reusable CI
   # workflow this repo pins (dc053b0) still drives upstream mutation_test.
   # Both stay until .github/workflows/mutation.yml moves to a post-0.18.0 pin.
   mutation_test: ^1.8.1
-  zuraffa_mutation_test: ^2.0.2
+  zuraffa_mutation_test: ^2.0.3
 
 # Fleet dev policy: xml pinned to the latest release; sibling fleet
 # checkouts resolve not-yet-published constraints locally.
 # dependency_overrides are stripped on publish.
 dependency_overrides:
-  xml: 7.1.0
+  xml: 7.2.0
+
 

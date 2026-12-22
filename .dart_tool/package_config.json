@@ -465,9 +465,9 @@
     },
     {
       "name": "xml",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/xml-7.1.0",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/xml-7.2.0",
       "packageUri": "lib/",
-      "languageVersion": "3.13"
+      "languageVersion": "3.14"
     },
     {
       "name": "yaml",
@@ -483,13 +483,13 @@
     },
     {
       "name": "zorphy",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.9.6",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.11.0",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zorphy_annotation",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.10.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.11.0",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
@@ -507,13 +507,13 @@
     },
     {
       "name": "zuraffa_mutation_gate",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.18.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.18.5",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_mutation_test",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.3",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },

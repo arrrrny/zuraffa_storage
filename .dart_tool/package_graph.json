@@ -6,7 +6,7 @@
   "packages": [
     {
       "name": "zuraffa_storage",
-      "version": "8.0.0-dev.59",
+      "version": "8.0.0-dev.60",
       "dependencies": [
         "logging",
         "zorphy_annotation",
@@ -26,7 +26,7 @@
     },
     {
       "name": "zuraffa_sqlite",
-      "version": "8.0.0-dev.59",
+      "version": "8.0.0-dev.60",
       "dependencies": [
         "sqlite3",
         "zorphy_annotation",
@@ -58,9 +58,8 @@
     },
     {
       "name": "xml",
-      "version": "7.1.0",
+      "version": "7.2.0",
       "dependencies": [
-        "args",
         "collection",
         "meta",
         "petitparser"
@@ -68,7 +67,7 @@
     },
     {
       "name": "zuraffa_mutation_test",
-      "version": "2.0.2",
+      "version": "2.0.3",
       "dependencies": [
         "analyzer",
         "args",
@@ -88,7 +87,7 @@
     },
     {
       "name": "zuraffa_mutation_gate",
-      "version": "0.18.2",
+      "version": "0.18.5",
       "dependencies": [
         "args",
         "xml"
@@ -151,7 +150,7 @@
     },
     {
       "name": "zorphy",
-      "version": "3.9.6",
+      "version": "3.11.0",
       "dependencies": [
         "analyzer",
         "args",
@@ -160,6 +159,7 @@
         "collection",
         "dart_style",
         "glob",
+        "logging",
         "meta",
         "package_config",
         "path",
@@ -201,7 +201,7 @@
     },
     {
       "name": "zorphy_annotation",
-      "version": "3.10.2",
+      "version": "3.11.0",
       "dependencies": [
         "crypto",
         "meta"
@@ -286,11 +286,6 @@
       "dependencies": []
     },
     {
-      "name": "args",
-      "version": "2.7.0",
-      "dependencies": []
-    },
-    {
       "name": "sqlite3",
       "version": "3.9.3",
       "dependencies": [
@@ -305,6 +300,11 @@
         "typed_data",
         "web"
       ]
+    },
+    {
+      "name": "args",
+      "version": "2.7.0",
+      "dependencies": []
     },
     {
       "name": "analyzer",
@@ -541,17 +541,6 @@
       ]
     },
     {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
       "name": "source_gen",
       "version": "4.3.1",
       "dependencies": [
@@ -564,6 +553,17 @@
         "pub_semver",
         "source_span",
         "yaml"
+      ]
+    },
+    {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
+        "matcher",
+        "meta"
       ]
     },
     {
