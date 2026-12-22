@@ -671,7 +671,7 @@ packages:
       path: "../zuraffa_minio"
       relative: true
     source: path
-    version: "8.0.0-dev.51"
+    version: "8.0.0-dev.59"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
