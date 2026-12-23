@@ -52,7 +52,11 @@ while [ $# -gt 0 ]; do
             args+=("$1" "$2"); shift 2 ;;
         --run)
             # Local convenience: sweep a manifest and grade the report it writes.
-            args+=(--run "$2"); shift 2 ;;
+            # A full local sweep is exactly what --run asks for, so it carries the
+            # consent the gate and the engine both require before mutating: the
+            # gate's --allow-local-full, and the same flag forwarded to the engine.
+            args+=(--run "$2" --allow-local-full --engine-arg=--allow-local-full)
+            shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
         --scope)

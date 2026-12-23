@@ -99,11 +99,13 @@ Two gates, one per package:
   `lib/` to a **100%** floor: every mutant `mutation_test` generates must be
   killed by the suite.
 - **member** (`mutation-scope-sqlite.xml`, the `mutation-sqlite` job) sweeps
-  `packages/zuraffa_sqlite` with the member's own suite and a **ratchet**
-  floor: `min-kill-rate` starts at the measured rate and only goes up. Kill
-  survivors, raise the number in the same PR. The member needs its own gate
-  because the root suite never imports it, so a member mutant graded by the
-  root suite survives by construction (issue #31).
+  `packages/zuraffa_sqlite` with the member's own suite. A PR slice is graded
+  at the weakest member file's rate (a diff cannot reach the scope aggregate
+  without touching every file), while the weekly `mutation-sqlite-full` run
+  holds the **ratchet** on the whole scope: `min-kill-rate` is the measured
+  rate and only goes up. Kill survivors, raise the number in the same PR. The
+  member needs its own gate because the root suite never imports it, so a
+  member mutant graded by the root suite survives by construction (issue #31).
 
 The model lives in the shared `zuraffa_mutation_gate` package; this repository
 owns only its configuration:
@@ -118,15 +120,15 @@ owns only its configuration:
   (`--run`, `--shard`, `--report`, `--emit-shard-config`, `--emit-changed-config`,
   `--measure-weights`, `--aggregate-shards`).
 
-Sweep and grade the whole scope locally. The adapter's engine-driven
-subcommands (`--run`, `--measure-weights`) drive the Zuraffa engine, which this
-repository does not depend on yet
-([#34](https://github.com/arrrrny/zuraffa_storage/issues/34)), so invoke the
-engine the CI caller pins directly; grade a report with
-`./scripts/mutation_gate.sh --report <xunit> --scope <manifest>`:
+The adapter sweeps with `zuraffa_mutation_test`, the engine
+`zuraffa_mutation_gate` 0.18.x drives; the pinned CI caller still runs upstream
+`mutation_test` 1.8.1. Both engines are dev dependencies until
+`.github/workflows/mutation.yml` moves to a post-0.18.0 pin.
+
+Sweep and grade the whole scope locally:
 
 ```bash
-dart run mutation_test -o mutation-out mutation-scope.xml
+./scripts/mutation_gate.sh --run mutation-scope.xml --out mutation-out
 ```
 
 The member's sweep, with the same engine (CI runs the curated
@@ -134,7 +136,7 @@ The member's sweep, with the same engine (CI runs the curated
 `.github/workflows/mutation.yml`, and the member's own job beside it):
 
 ```bash
-dart run mutation_test -o mutation-out/sqlite mutation-scope-sqlite.xml
+./scripts/mutation_gate.sh --run mutation-scope-sqlite.xml --out mutation-out/sqlite
 ```
 
 `test/release/mutation_scope_inventory_test.dart` keeps both scopes honest:

@@ -6,7 +6,7 @@
   "packages": [
     {
       "name": "zuraffa_storage",
-      "version": "8.0.0-dev.58",
+      "version": "8.0.0-dev.60",
       "dependencies": [
         "logging",
         "zorphy_annotation",
@@ -20,12 +20,13 @@
         "mutation_test",
         "test",
         "zorphy",
-        "zuraffa_mutation_gate"
+        "zuraffa_mutation_gate",
+        "zuraffa_mutation_test"
       ]
     },
     {
       "name": "zuraffa_sqlite",
-      "version": "8.0.0-dev.58",
+      "version": "8.0.0-dev.60",
       "dependencies": [
         "sqlite3",
         "zorphy_annotation",
@@ -39,22 +40,8 @@
       ]
     },
     {
-      "name": "zuraffa_core",
-      "version": "8.0.0-dev.58",
-      "dependencies": [
-        "logging",
-        "meta",
-        "zorphy_annotation"
-      ]
-    },
-    {
-      "name": "logging",
-      "version": "1.3.0",
-      "dependencies": []
-    },
-    {
       "name": "zuraffa_minio",
-      "version": "8.0.0-dev.51",
+      "version": "8.0.0-dev.59",
       "dependencies": [
         "buffer",
         "convert",
@@ -63,6 +50,28 @@
         "intl",
         "meta",
         "mime",
+        "path",
+        "xml",
+        "zorphy_annotation",
+        "zuraffa_core"
+      ]
+    },
+    {
+      "name": "xml",
+      "version": "7.2.0",
+      "dependencies": [
+        "collection",
+        "meta",
+        "petitparser"
+      ]
+    },
+    {
+      "name": "zuraffa_mutation_test",
+      "version": "2.0.3",
+      "dependencies": [
+        "analyzer",
+        "args",
+        "crypto",
         "path",
         "xml"
       ]
@@ -78,7 +87,7 @@
     },
     {
       "name": "zuraffa_mutation_gate",
-      "version": "0.18.2",
+      "version": "0.18.5",
       "dependencies": [
         "args",
         "xml"
@@ -141,7 +150,7 @@
     },
     {
       "name": "zorphy",
-      "version": "3.9.6",
+      "version": "3.11.0",
       "dependencies": [
         "analyzer",
         "args",
@@ -150,6 +159,7 @@
         "collection",
         "dart_style",
         "glob",
+        "logging",
         "meta",
         "package_config",
         "path",
@@ -191,26 +201,25 @@
     },
     {
       "name": "zorphy_annotation",
-      "version": "3.10.2",
+      "version": "3.11.0",
       "dependencies": [
         "crypto",
         "meta"
       ]
     },
     {
-      "name": "meta",
-      "version": "1.19.0",
-      "dependencies": []
+      "name": "zuraffa_core",
+      "version": "8.0.0-dev.58",
+      "dependencies": [
+        "logging",
+        "meta",
+        "zorphy_annotation"
+      ]
     },
     {
-      "name": "xml",
-      "version": "7.1.0",
-      "dependencies": [
-        "args",
-        "collection",
-        "meta",
-        "petitparser"
-      ]
+      "name": "logging",
+      "version": "1.3.0",
+      "dependencies": []
     },
     {
       "name": "path",
@@ -220,6 +229,11 @@
     {
       "name": "mime",
       "version": "2.1.0",
+      "dependencies": []
+    },
+    {
+      "name": "meta",
+      "version": "1.19.0",
       "dependencies": []
     },
     {
@@ -259,6 +273,19 @@
       "dependencies": []
     },
     {
+      "name": "petitparser",
+      "version": "7.3.0",
+      "dependencies": [
+        "collection",
+        "meta"
+      ]
+    },
+    {
+      "name": "collection",
+      "version": "1.19.1",
+      "dependencies": []
+    },
+    {
       "name": "sqlite3",
       "version": "3.9.3",
       "dependencies": [
@@ -278,6 +305,24 @@
       "name": "args",
       "version": "2.7.0",
       "dependencies": []
+    },
+    {
+      "name": "analyzer",
+      "version": "14.8.0",
+      "dependencies": [
+        "_fe_analyzer_shared",
+        "collection",
+        "convert",
+        "crypto",
+        "glob",
+        "meta",
+        "package_config",
+        "path",
+        "pub_semver",
+        "source_span",
+        "watcher",
+        "yaml"
+      ]
     },
     {
       "name": "yaml_edit",
@@ -306,35 +351,12 @@
       ]
     },
     {
-      "name": "collection",
-      "version": "1.19.1",
-      "dependencies": []
-    },
-    {
       "name": "cli_util",
       "version": "0.6.2",
       "dependencies": [
         "ffi",
         "meta",
         "path"
-      ]
-    },
-    {
-      "name": "analyzer",
-      "version": "14.8.0",
-      "dependencies": [
-        "_fe_analyzer_shared",
-        "collection",
-        "convert",
-        "crypto",
-        "glob",
-        "meta",
-        "package_config",
-        "path",
-        "pub_semver",
-        "source_span",
-        "watcher",
-        "yaml"
       ]
     },
     {
@@ -519,17 +541,6 @@
       ]
     },
     {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
       "name": "source_gen",
       "version": "4.3.1",
       "dependencies": [
@@ -542,6 +553,17 @@
         "pub_semver",
         "source_span",
         "yaml"
+      ]
+    },
+    {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
+        "matcher",
+        "meta"
       ]
     },
     {
@@ -682,14 +704,6 @@
       ]
     },
     {
-      "name": "petitparser",
-      "version": "7.3.0",
-      "dependencies": [
-        "collection",
-        "meta"
-      ]
-    },
-    {
       "name": "clock",
       "version": "1.1.3",
       "dependencies": []
@@ -750,18 +764,18 @@
       "dependencies": []
     },
     {
-      "name": "string_scanner",
-      "version": "1.4.1",
-      "dependencies": [
-        "source_span"
-      ]
-    },
-    {
       "name": "_fe_analyzer_shared",
       "version": "112.0.0",
       "dependencies": [
         "meta",
         "yaml"
+      ]
+    },
+    {
+      "name": "string_scanner",
+      "version": "1.4.1",
+      "dependencies": [
+        "source_span"
       ]
     },
     {

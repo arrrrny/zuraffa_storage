@@ -239,6 +239,26 @@ void main() {
           );
         }
       });
+
+      test('every exclusion pattern matches exactly one member source', () {
+        final sources = {
+          for (final path in memberScoped) path: File(path).readAsStringSync(),
+        };
+        for (final (_, pattern) in proofs) {
+          final regex = RegExp(pattern);
+          final matching = sources.entries
+              .where((entry) => regex.hasMatch(entry.value))
+              .map((entry) => entry.key)
+              .toList();
+          expect(
+            matching,
+            hasLength(1),
+            reason:
+                'an exclude is global to the member scope: `$pattern` must '
+                'match exactly one source, but it matches $matching',
+          );
+        }
+      });
     });
   });
 }
