@@ -223,7 +223,9 @@ void main() {
 
     group('exclusion proofs', () {
       final proofs = exclusionProofs(memberManifest);
-      final basenames = memberScoped.map((path) => path.split('/').last).toSet();
+      final basenames = memberScoped
+          .map((path) => path.split('/').last)
+          .toSet();
 
       test('every exclusion pattern is unique', () {
         final patterns = proofs.map((proof) => proof.$2).toList();
