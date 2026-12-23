@@ -712,7 +712,12 @@ abstract final class ListingFields {
 }
 
 /// The reflection-free descriptor for [Listing] (issue #251).
-final class _ListingDescriptor implements ZorphySingleKeyDescriptor<Listing> {
+final class _ListingDescriptor
+    implements
+        ZorphySingleKeyDescriptor<Listing>,
+        ZorphyPatchWireDecodable<Listing>,
+        ZorphyKeyMapDigestible<Listing>,
+        ZorphySingleKeyDigestible<Listing> {
   const _ListingDescriptor._();
 
   String get typeName {
@@ -763,6 +768,13 @@ final class _ListingDescriptor implements ZorphySingleKeyDescriptor<Listing> {
     final text = value == null ? '' : value.toString();
     final tag = value == null ? '~' : '=';
     return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  String keyDigestOf(Object key) {
+    if (key is! String) {
+      throw ArgumentError.value(key, 'id', 'expected String');
+    }
+    return _keySegment('id', key);
   }
 
   Object? keyComponent(Listing entity, String field) {
@@ -841,6 +853,30 @@ final class _ListingDescriptor implements ZorphySingleKeyDescriptor<Listing> {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
   }) {
     return Listing.fromWire(raw, mode: mode);
+  }
+
+  ZorphyBoundaryResult<ZorphyPatch<Listing>> patchFromWire(
+    Map<String, Object?> raw,
+  ) {
+    return ListingPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<Listing>>>(
+          (value) => BoundaryOk<ZorphyPatch<Listing>>(value),
+          (error) => BoundaryErr<ZorphyPatch<Listing>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
+  }
+
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
+    final decoded = decodeKey(key);
+    return decoded.fold<ZorphyBoundaryResult<String>>(
+      (value) => BoundaryOk<String>(_keySegment('id', value)),
+      (error) => BoundaryErr<String>(
+        targetType: error.targetType,
+        violations: error.violations,
+      ),
+    );
   }
 
   Object principalKeyOf(Listing entity) {

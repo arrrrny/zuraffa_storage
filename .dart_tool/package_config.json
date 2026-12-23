@@ -363,7 +363,7 @@
     },
     {
       "name": "sqlite3",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/sqlite3-3.9.3",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/sqlite3-3.9.4",
       "packageUri": "lib/",
       "languageVersion": "3.10"
     },
@@ -477,25 +477,25 @@
     },
     {
       "name": "zorphy",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.11.1",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.11.2",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zorphy_annotation",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.11.1",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.11.2",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_ci",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_ci-1.5.5",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_ci-1.5.7",
       "packageUri": "lib/",
       "languageVersion": "3.8"
     },
     {
       "name": "zuraffa_core",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.58",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.62",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     },
@@ -507,13 +507,13 @@
     },
     {
       "name": "zuraffa_mutation_gate",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.18.6",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_gate-0.18.7",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zuraffa_mutation_test",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.4",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.5",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },

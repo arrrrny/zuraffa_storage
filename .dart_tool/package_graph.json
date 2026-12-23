@@ -50,7 +50,7 @@
     },
     {
       "name": "zuraffa_mutation_test",
-      "version": "2.0.4",
+      "version": "2.0.5",
       "dependencies": [
         "analyzer",
         "args",
@@ -61,7 +61,7 @@
     },
     {
       "name": "zuraffa_mutation_gate",
-      "version": "0.18.6",
+      "version": "0.18.7",
       "dependencies": [
         "args",
         "xml"
@@ -124,7 +124,7 @@
     },
     {
       "name": "zorphy",
-      "version": "3.11.1",
+      "version": "3.11.2",
       "dependencies": [
         "analyzer",
         "args",
@@ -175,7 +175,7 @@
     },
     {
       "name": "zuraffa_ci",
-      "version": "1.5.5",
+      "version": "1.5.7",
       "dependencies": [
         "args",
         "http",
@@ -186,7 +186,7 @@
     },
     {
       "name": "zorphy_annotation",
-      "version": "3.11.1",
+      "version": "3.11.2",
       "dependencies": [
         "crypto",
         "meta"
@@ -194,7 +194,7 @@
     },
     {
       "name": "zuraffa_core",
-      "version": "8.0.0-dev.58",
+      "version": "8.0.0-dev.62",
       "dependencies": [
         "logging",
         "meta",
@@ -243,7 +243,7 @@
     },
     {
       "name": "sqlite3",
-      "version": "3.9.3",
+      "version": "3.9.4",
       "dependencies": [
         "code_assets",
         "collection",

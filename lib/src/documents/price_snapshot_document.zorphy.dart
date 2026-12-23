@@ -744,7 +744,11 @@ abstract final class PriceSnapshotFields {
 
 /// The reflection-free descriptor for [PriceSnapshot] (issue #251).
 final class _PriceSnapshotDescriptor
-    implements ZorphySingleKeyDescriptor<PriceSnapshot> {
+    implements
+        ZorphySingleKeyDescriptor<PriceSnapshot>,
+        ZorphyPatchWireDecodable<PriceSnapshot>,
+        ZorphyKeyMapDigestible<PriceSnapshot>,
+        ZorphySingleKeyDigestible<PriceSnapshot> {
   const _PriceSnapshotDescriptor._();
 
   String get typeName {
@@ -795,6 +799,13 @@ final class _PriceSnapshotDescriptor
     final text = value == null ? '' : value.toString();
     final tag = value == null ? '~' : '=';
     return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  String keyDigestOf(Object key) {
+    if (key is! String) {
+      throw ArgumentError.value(key, 'id', 'expected String');
+    }
+    return _keySegment('id', key);
   }
 
   Object? keyComponent(PriceSnapshot entity, String field) {
@@ -876,6 +887,30 @@ final class _PriceSnapshotDescriptor
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
   }) {
     return PriceSnapshot.fromWire(raw, mode: mode);
+  }
+
+  ZorphyBoundaryResult<ZorphyPatch<PriceSnapshot>> patchFromWire(
+    Map<String, Object?> raw,
+  ) {
+    return PriceSnapshotPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<PriceSnapshot>>>(
+          (value) => BoundaryOk<ZorphyPatch<PriceSnapshot>>(value),
+          (error) => BoundaryErr<ZorphyPatch<PriceSnapshot>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
+  }
+
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
+    final decoded = decodeKey(key);
+    return decoded.fold<ZorphyBoundaryResult<String>>(
+      (value) => BoundaryOk<String>(_keySegment('id', value)),
+      (error) => BoundaryErr<String>(
+        targetType: error.targetType,
+        violations: error.violations,
+      ),
+    );
   }
 
   Object principalKeyOf(PriceSnapshot entity) {
