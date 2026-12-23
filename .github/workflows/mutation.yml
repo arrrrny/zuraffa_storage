@@ -17,20 +17,73 @@
 # master). The local shard tooling in `scripts/mutation_gate.sh`,
 # `mutation-scope.xml` and `mutation-weights.txt` stays for an operator's
 # full-scope sweep; see README.md.
+#
+# The member has its own `mutation-sqlite` job below: same caller, its own
+# manifest and command, a ratchet floor instead of 100%.
 name: mutation
 
 on:
   push:
     branches: [master]
   pull_request:
+  # The member's aggregate ratchet needs the WHOLE member scope: a diff slice
+  # can only be graded at its weakest file's rate (see `mutation-sqlite`).
+  # This weekly run sweeps every member file and holds the measured aggregate.
+  schedule:
+    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
 
 jobs:
   mutation:
+    # The weekly run is the member's full-scope ratchet, not another slice.
+    if: github.event_name != 'schedule'
     uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@dc053b07798d06e69983e57ddba59877a86eeeb0
     with:
       mode: diff
       auto-scope: false
       min-kill-rate: 100
+
+  # The `packages/zuraffa_sqlite` member is a separate package with its own
+  # suite, and the root suite never imports it: the root job above cannot grade
+  # a member mutant at all (it survives by construction, issue #31). These
+  # jobs sweep the member's own scope with the member's own command.
+  #
+  # TWO floors, because a diff slice and a full sweep are not comparable.
+  # The member's per-file kill rates are not uniform (measured 2026-12-22:
+  #   zuraffa_sqlite.dart 4/4, sqlite_durable_storage.dart 259/312 = 83.01%,
+  #   sqlite_store_adapter.dart 70/78 = 89.74%, sqlite_store_rows.dart 11/22
+  #   = 50.00%, zuraffa_sqlite_module.dart 4/4; scope 348/420 = 82.86%).
+  # `mode: diff` grades ONLY the PR's changed slice, so a PR touching
+  # rows.dart is graded at 50% and a floor of 82 would re-block it without a
+  # regression. The slice floor is therefore the weakest file's 50.
+  mutation-sqlite:
+    # The weekly run is the full-scope ratchet below, not another slice.
+    if: github.event_name != 'schedule'
+    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@dc053b07798d06e69983e57ddba59877a86eeeb0
+    with:
+      mode: diff
+      auto-scope: false
+      scope: mutation-scope-sqlite.xml
+      # Which number a PR slice is graded against: the weakest member file.
+      min-kill-rate: 50
+
+  # The aggregate RATCHET: the whole member scope at the measured rate
+  # (82.86%), rounded DOWN to 82. It only goes up: kill survivors and raise
+  # the number in the same PR.
+  #
+  # `mode: sharded` with ONE shard: the reusable workflow grades every shard
+  # against `min-kill-rate` on its own, so a shard that happened to own
+  # rows.dart (50%) would fail the aggregate floor it is not responsible for.
+  # One shard is the whole scope in one report -- exactly what the aggregate
+  # number was measured on.
+  mutation-sqlite-full:
+    if: github.event_name == 'schedule'
+    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/reusable-mutation.yml@dc053b07798d06e69983e57ddba59877a86eeeb0
+    with:
+      mode: sharded
+      shards: 1
+      auto-scope: false
+      scope: mutation-scope-sqlite.xml
+      min-kill-rate: 82

@@ -150,4 +150,117 @@ void main() {
       }
     });
   });
+
+  // The `packages/zuraffa_sqlite` member is a separate package with its own
+  // suite: the root gate cannot grade its mutants (the root suite never
+  // imports it), so it carries its own manifest and its own command. These
+  // checks keep that manifest as honest as the root one.
+  group('zuraffa_sqlite member', () {
+    const memberRoot = 'packages/zuraffa_sqlite';
+    const memberCommand = 'dart test -j 2';
+    final memberManifest = File('mutation-scope-sqlite.xml').readAsStringSync();
+    final memberScoped = scopedTargets(memberManifest);
+    final memberLibFiles = Directory('$memberRoot/lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .map((file) => file.path)
+        .where((path) => path.endsWith('.dart'))
+        .toSet();
+
+    test('every hand-written member source is in the member scope', () {
+      expect(
+        missingFromScope(
+          libFiles: memberLibFiles.where((path) => !isGeneratedPart(path)),
+          scoped: memberScoped,
+        ),
+        isEmpty,
+        reason:
+            'a member source outside mutation-scope-sqlite.xml is never swept: '
+            'add it in the same change that adds it',
+      );
+    });
+
+    test('no generated member part is in the member scope', () {
+      expect(partsInScope(scoped: memberScoped), isEmpty);
+    });
+
+    test('every member scope entry exists on disk', () {
+      expect(
+        ghostTargets(
+          scoped: memberScoped,
+          exists: (path) => File(path).existsSync(),
+        ),
+        isEmpty,
+        reason: 'entries are spelled from the repository root',
+      );
+    });
+
+    test('the member scope declares one command: the member full suite', () {
+      final commands = RegExp(r'<command([^>]*)>([^<]+)</command>')
+          .allMatches(memberManifest)
+          .map((m) => (attributes: m.group(1)!, body: m.group(2)!.trim()))
+          .toList();
+      expect(commands, hasLength(1));
+      expect(commands.single.body, memberCommand);
+      expect(
+        commands.single.attributes,
+        contains('working-directory="$memberRoot"'),
+        reason:
+            'the member suite only resolves from the member directory, and it '
+            'is the per-mutant kill signal',
+      );
+    });
+
+    test('the member scope routes the member package', () {
+      final routing = RegExp(r'<package\s([^>]*)/>')
+          .allMatches(memberManifest)
+          .map((m) => m.group(1)!)
+          .where((attributes) => attributes.contains('root="$memberRoot"'))
+          .toList();
+      expect(routing, hasLength(1));
+      expect(routing.single, contains('test-command="$memberCommand"'));
+    });
+
+    group('exclusion proofs', () {
+      final proofs = exclusionProofs(memberManifest);
+      final basenames = memberScoped
+          .map((path) => path.split('/').last)
+          .toSet();
+
+      test('every exclusion pattern is unique', () {
+        final patterns = proofs.map((proof) => proof.$2).toList();
+        expect(patterns.toSet(), hasLength(patterns.length));
+      });
+
+      test('every exclusion proof names a scoped member file', () {
+        for (final (proof, pattern) in proofs) {
+          expect(
+            basenames.where(proof.contains),
+            isNotEmpty,
+            reason: 'the exclusion of `$pattern` must name its file',
+          );
+        }
+      });
+
+      test('every exclusion pattern matches exactly one member source', () {
+        final sources = {
+          for (final path in memberScoped) path: File(path).readAsStringSync(),
+        };
+        for (final (_, pattern) in proofs) {
+          final regex = RegExp(pattern);
+          final matching = sources.entries
+              .where((entry) => regex.hasMatch(entry.value))
+              .map((entry) => entry.key)
+              .toList();
+          expect(
+            matching,
+            hasLength(1),
+            reason:
+                'an exclude is global to the member scope: `$pattern` must '
+                'match exactly one source, but it matches $matching',
+          );
+        }
+      });
+    });
+  });
 }
