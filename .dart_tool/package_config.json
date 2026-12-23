@@ -501,7 +501,7 @@
     },
     {
       "name": "zuraffa_minio",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_minio-8.0.0-dev.61",
+      "rootUri": "../../zuraffa_minio",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     },
