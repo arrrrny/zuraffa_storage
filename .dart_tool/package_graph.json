@@ -6,7 +6,7 @@
   "packages": [
     {
       "name": "zuraffa_storage",
-      "version": "8.0.0-dev.60",
+      "version": "8.0.0-dev.61",
       "dependencies": [
         "logging",
         "zorphy_annotation",
@@ -17,16 +17,16 @@
         "api_summary",
         "build_runner",
         "lints",
-        "mutation_test",
         "test",
         "zorphy",
+        "zuraffa_ci",
         "zuraffa_mutation_gate",
         "zuraffa_mutation_test"
       ]
     },
     {
       "name": "zuraffa_sqlite",
-      "version": "8.0.0-dev.60",
+      "version": "8.0.0-dev.61",
       "dependencies": [
         "sqlite3",
         "zorphy_annotation",
@@ -50,7 +50,7 @@
     },
     {
       "name": "zuraffa_mutation_test",
-      "version": "2.0.3",
+      "version": "2.0.4",
       "dependencies": [
         "analyzer",
         "args",
@@ -60,17 +60,8 @@
       ]
     },
     {
-      "name": "mutation_test",
-      "version": "1.8.1",
-      "dependencies": [
-        "args",
-        "path",
-        "xml"
-      ]
-    },
-    {
       "name": "zuraffa_mutation_gate",
-      "version": "0.18.5",
+      "version": "0.18.6",
       "dependencies": [
         "args",
         "xml"
@@ -133,7 +124,7 @@
     },
     {
       "name": "zorphy",
-      "version": "3.11.0",
+      "version": "3.11.1",
       "dependencies": [
         "analyzer",
         "args",
@@ -183,8 +174,19 @@
       ]
     },
     {
+      "name": "zuraffa_ci",
+      "version": "1.5.5",
+      "dependencies": [
+        "args",
+        "http",
+        "path",
+        "pub_semver",
+        "yaml"
+      ]
+    },
+    {
       "name": "zorphy_annotation",
-      "version": "3.11.0",
+      "version": "3.11.1",
       "dependencies": [
         "crypto",
         "meta"
@@ -206,7 +208,7 @@
     },
     {
       "name": "zuraffa_minio",
-      "version": "8.0.0-dev.60",
+      "version": "8.0.0-dev.61",
       "dependencies": [
         "buffer",
         "convert",
@@ -256,6 +258,21 @@
       ]
     },
     {
+      "name": "path",
+      "version": "1.9.1",
+      "dependencies": []
+    },
+    {
+      "name": "crypto",
+      "version": "3.0.8",
+      "dependencies": []
+    },
+    {
+      "name": "args",
+      "version": "2.7.0",
+      "dependencies": []
+    },
+    {
       "name": "analyzer",
       "version": "14.8.0",
       "dependencies": [
@@ -272,21 +289,6 @@
         "watcher",
         "yaml"
       ]
-    },
-    {
-      "name": "path",
-      "version": "1.9.1",
-      "dependencies": []
-    },
-    {
-      "name": "crypto",
-      "version": "3.0.8",
-      "dependencies": []
-    },
-    {
-      "name": "args",
-      "version": "2.7.0",
-      "dependencies": []
     },
     {
       "name": "yaml_edit",
@@ -517,17 +519,6 @@
       ]
     },
     {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
       "name": "source_gen",
       "version": "4.3.1",
       "dependencies": [
@@ -540,6 +531,17 @@
         "pub_semver",
         "source_span",
         "yaml"
+      ]
+    },
+    {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
+        "matcher",
+        "meta"
       ]
     },
     {
@@ -680,15 +682,6 @@
       ]
     },
     {
-      "name": "intl",
-      "version": "0.20.3",
-      "dependencies": [
-        "clock",
-        "meta",
-        "path"
-      ]
-    },
-    {
       "name": "http",
       "version": "1.7.0",
       "dependencies": [
@@ -696,6 +689,15 @@
         "http_parser",
         "meta",
         "web"
+      ]
+    },
+    {
+      "name": "intl",
+      "version": "0.20.3",
+      "dependencies": [
+        "clock",
+        "meta",
+        "path"
       ]
     },
     {

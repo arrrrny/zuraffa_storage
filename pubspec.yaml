@@ -32,7 +32,6 @@ dev_dependencies:
   # workflow this repo pins (dc053b0) still drives upstream mutation_test.
   # Both stay until .github/workflows/mutation.yml moves to a post-0.18.0 pin.
   zuraffa_mutation_test: ^2.0.4
-  zuraffa_mutation_test: ^2.0.4
 
 # Fleet dev policy: xml pinned to the latest release; sibling fleet
 # checkouts resolve not-yet-published constraints locally.
