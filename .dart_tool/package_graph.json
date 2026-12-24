@@ -41,7 +41,7 @@
     },
     {
       "name": "zuraffa_minio",
-      "version": "8.0.0-dev.61",
+      "version": "8.0.0-dev.63",
       "dependencies": [
         "buffer",
         "convert",
@@ -67,7 +67,7 @@
     },
     {
       "name": "zuraffa_mutation_test",
-      "version": "2.0.5",
+      "version": "2.0.6",
       "dependencies": [
         "analyzer",
         "args",
@@ -141,7 +141,7 @@
     },
     {
       "name": "zorphy",
-      "version": "3.11.2",
+      "version": "3.11.3",
       "dependencies": [
         "analyzer",
         "args",
@@ -203,7 +203,7 @@
     },
     {
       "name": "zorphy_annotation",
-      "version": "3.11.2",
+      "version": "3.11.3",
       "dependencies": [
         "crypto",
         "meta"
@@ -304,6 +304,11 @@
       ]
     },
     {
+      "name": "args",
+      "version": "2.7.0",
+      "dependencies": []
+    },
+    {
       "name": "analyzer",
       "version": "14.8.0",
       "dependencies": [
@@ -320,11 +325,6 @@
         "watcher",
         "yaml"
       ]
-    },
-    {
-      "name": "args",
-      "version": "2.7.0",
-      "dependencies": []
     },
     {
       "name": "yaml_edit",
@@ -543,17 +543,6 @@
       ]
     },
     {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
       "name": "source_gen",
       "version": "4.3.1",
       "dependencies": [
@@ -566,6 +555,17 @@
         "pub_semver",
         "source_span",
         "yaml"
+      ]
+    },
+    {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
+        "matcher",
+        "meta"
       ]
     },
     {

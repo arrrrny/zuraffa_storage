@@ -477,13 +477,13 @@
     },
     {
       "name": "zorphy",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.11.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy-3.11.3",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
     {
       "name": "zorphy_annotation",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.11.2",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zorphy_annotation-3.11.3",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
@@ -513,7 +513,7 @@
     },
     {
       "name": "zuraffa_mutation_test",
-      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.5",
+      "rootUri": "file:///Users/arrrrny/.pub-cache/hosted/pub.dev/zuraffa_mutation_test-2.0.6",
       "packageUri": "lib/",
       "languageVersion": "3.13"
     },
