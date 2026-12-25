@@ -29,6 +29,7 @@
     <file>packages/zuraffa_sqlite/lib/src/sqlite_durable_storage/outbox.dart</file>
     <file>packages/zuraffa_sqlite/lib/src/sqlite_durable_storage/core.dart</file>
     <file>packages/zuraffa_sqlite/lib/src/sqlite_store_adapter.dart</file>
+    <file>packages/zuraffa_sqlite/lib/src/sqlite_store_adapter/internals.dart</file>
     <file>packages/zuraffa_sqlite/lib/src/sqlite_store_rows.dart</file>
     <file>packages/zuraffa_sqlite/lib/src/zuraffa_sqlite_module.dart</file>
   </files>
