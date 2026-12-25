@@ -28,6 +28,8 @@
     <file>lib/src/documents/price_snapshot_document.dart</file>
     <file>lib/src/documents/seller_scope.dart</file>
     <file>lib/src/data/providers/media_cache_provider.dart</file>
+    <file>lib/src/data/providers/media_cache_provider/disk_io.dart</file>
+    <file>lib/src/data/providers/media_cache_provider/models.dart</file>
     <file>lib/src/data/models/media_cache_index_row.dart</file>
     <file>lib/src/minio_artifact_hook.dart</file>
     <file>lib/src/minio_client.dart</file>
