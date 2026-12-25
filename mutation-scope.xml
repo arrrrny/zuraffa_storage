@@ -33,6 +33,10 @@
     <file>lib/src/data/models/media_cache_index_row.dart</file>
     <file>lib/src/minio_artifact_hook.dart</file>
     <file>lib/src/minio_client.dart</file>
+    <file>lib/src/minio_client/minio_client_core.dart</file>
+    <file>lib/src/minio_client/minio_client_support.dart</file>
+    <file>lib/src/minio_client/models.dart</file>
+    <file>lib/src/minio_client/port.dart</file>
     <file>lib/src/minio_upload_hook.dart</file>
     <file>lib/src/module/storage_module.dart</file>
     <file>lib/src/persistence/durable_store_adapter.dart</file>
@@ -73,7 +77,7 @@
     -->
     <regex pattern="htmlContentType = 'text/html; charset=utf-8'"/>
     <!--
-      Equivalent mutants (MinioClient._sanitizeHeaderValue, minio_client.dart):
+      Equivalent mutants (MinioClient._sanitizeHeaderValue, minio_client_support.dart):
       the CR/LF/TAB branch of the preview loop is DEAD. `normalized` is
       `value.replaceAll(RegExp(r'[\r\n\t]+'), ' ').trim()`, so it can never
       contain code units 13, 10 or 9; the branch's `||` variants and the three
@@ -84,7 +88,7 @@
     -->
     <regex pattern="codeUnit == 13 \|\| codeUnit == 10 \|\| codeUnit == 9"/>
     <!--
-      Equivalent mutant (MinioClient._sanitizeHeaderValue, minio_client.dart):
+      Equivalent mutant (MinioClient._sanitizeHeaderValue, minio_client_support.dart):
       `buffer.length >= _headerPreviewLength` where `buffer` grows by exactly
       one element per iteration starting from zero, so its length always passes
       through exactly 200: `==` and `>=` break on the same iteration. (The `>`

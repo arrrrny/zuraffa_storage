@@ -10,7 +10,11 @@ lib/src/data/providers/media_cache_provider/disk_io.dart 25
 lib/src/data/providers/media_cache_provider/models.dart 8
 lib/src/data/models/media_cache_index_row.dart 0
 lib/src/minio_artifact_hook.dart 152
-lib/src/minio_client.dart 137
+lib/src/minio_client.dart 0
+lib/src/minio_client/minio_client_core.dart 102
+lib/src/minio_client/minio_client_support.dart 40
+lib/src/minio_client/models.dart 0
+lib/src/minio_client/port.dart 6
 lib/src/minio_upload_hook.dart 2
 lib/src/module/storage_module.dart 5
 lib/src/persistence/durable_store_adapter.dart 36
