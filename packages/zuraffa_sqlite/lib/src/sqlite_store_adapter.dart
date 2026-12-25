@@ -9,6 +9,8 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'sqlite_store_rows.dart';
 
+part 'sqlite_store_adapter/internals.dart';
+
 /// Persistent SQLite [ZfaStoreAdapter] over one entity type.
 ///
 /// The store keeps the hot in-memory view; every mutation is also committed
@@ -77,10 +79,10 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     try {
       // Persist first: a failed row write must leave the hot store untouched,
       // or memory would hold an entity the disk never received.
-      await _persist(entity);
+      await _persist(this, entity);
       _store.upsert<T>(_descriptor, entity);
     } on Object catch (error, stackTrace) {
-      await _restoreRow(key, previous);
+      await _restoreRow(this, key, previous);
       return Result<T, AppFailure>.err(
         AppFailure.storage(
           message:
@@ -89,7 +91,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         ),
       );
     }
-    _notify();
+    _notify(this);
     return Result<T, AppFailure>.ok(entity);
   }
 
@@ -117,12 +119,12 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       );
     }
     try {
-      await _persist(next);
+      await _persist(this, next);
     } on Object catch (error, stackTrace) {
       // The store is already patched: put the previous entity back so memory
       // and disk agree on the error path.
       if (previous != null) {
-        _restoreStore(previous);
+        _restoreStore(this, previous);
       }
       return Result<T, AppFailure>.err(
         AppFailure.storage(
@@ -132,7 +134,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         ),
       );
     }
-    _notify();
+    _notify(this);
     return Result<T, AppFailure>.ok(next);
   }
 
@@ -151,115 +153,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     bool Function(T? current) predicate,
     T Function(T? current) next,
   ) async {
-    final String keyDigest;
-    try {
-      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
-    } on Object catch (error, stackTrace) {
-      return Result<T?, AppFailure>.err(
-        _casFailure(
-          'compareAndSet failed',
-          error,
-          stackTrace,
-          code: 'store.cas.unsupported',
-        ),
-      );
-    }
-
-    final ({String wire, Map<String, Object?> row})? observed;
-    try {
-      observed = await _rows.observe(_descriptor.typeName, key);
-    } on Object catch (error, stackTrace) {
-      return Result<T?, AppFailure>.err(
-        _casFailure(
-          'compareAndSet failed',
-          error,
-          stackTrace,
-          code: 'store.cas.unsupported',
-        ),
-      );
-    }
-
-    final T? current;
-    if (observed == null) {
-      current = null;
-    } else {
-      final decoded = _store.decode<T>(
-        _descriptor,
-        observed.row,
-        mode: ZorphyWireMode.strict,
-      );
-      switch (decoded) {
-        case Ok(:final value):
-          current = value;
-        case Err(:final failure):
-          return Result<T?, AppFailure>.err(failure);
-      }
-    }
-
-    final T replacement;
-    try {
-      if (!predicate(current)) {
-        // A refusal proves the hot view may be wrong: when the durable row
-        // disagrees with it, reconcile before answering so a later read does
-        // not keep the stale value.
-        if (observed != null && _store.read<T>(_descriptor, key) != current) {
-          await _refreshFromRows(key);
-        }
-        return Result<T?, AppFailure>.ok(null);
-      }
-      replacement = next(current);
-      if (keyDigest !=
-          zfaPrincipalKeyDigest(
-            _descriptor,
-            _descriptor.zfaPrincipalKeyOf(replacement),
-          )) {
-        return Result<T?, AppFailure>.err(
-          AppFailure.storage(
-            message:
-                'compareAndSet under "$key" built a '
-                '${_descriptor.typeName} keyed elsewhere',
-            code: 'store.cas.key',
-          ),
-        );
-      }
-    } on Object catch (error, stackTrace) {
-      return Result<T?, AppFailure>.err(
-        _casFailure(
-          'compareAndSet failed',
-          error,
-          stackTrace,
-          code: 'store.cas.invalid',
-        ),
-      );
-    }
-
-    final bool written;
-    try {
-      written = await _rows.putIfUnchanged(
-        _descriptor.typeName,
-        key,
-        observed?.wire,
-        _descriptor.toWire(replacement),
-      );
-    } on Object catch (error, stackTrace) {
-      return Result<T?, AppFailure>.err(
-        _casFailure(
-          'compareAndSet failed',
-          error,
-          stackTrace,
-          code: 'store.cas.unsupported',
-        ),
-      );
-    }
-    if (!written) {
-      // Lost the race: the winner's row is the truth now, so the hot view is
-      // refreshed from it before answering the refusal.
-      await _refreshFromRows(key);
-      return Result<T?, AppFailure>.ok(null);
-    }
-    _store.upsert<T>(_descriptor, replacement);
-    _notify();
-    return Result<T?, AppFailure>.ok(replacement);
+    return _compareAndSetImpl(this, key, predicate, next);
   }
 
   @override
@@ -269,13 +163,13 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       // Erase first: a failed row delete must leave the hot store untouched.
       await _rows.erase(_descriptor.typeName, key);
       final removed = _store.delete<T>(_descriptor, key);
-      _notify();
+      _notify(this);
       return Result<bool, AppFailure>.ok(removed);
     } on Object catch (error, stackTrace) {
       // The row may already be gone when the store refused the removal: put
       // the previous entity back so memory and disk agree on the error path.
       if (previous != null) {
-        await _restoreRow(key, previous);
+        await _restoreRow(this, key, previous);
       }
       return Result<bool, AppFailure>.err(
         AppFailure.storage(
@@ -310,11 +204,11 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       case Ok(:final value):
         try {
           // One transaction: a partial flush never reaches the disk.
-          await _rows.transaction(() => _flush(value));
+          await _rows.transaction(() => _flush(this, value));
         } on Object catch (error, stackTrace) {
           // The rows rolled back; mirror that rollback in the hot store so
           // memory and disk agree on the error path.
-          await _resync(value.entries.map((entry) => entry.typeName));
+          await _resync(this, value.entries.map((entry) => entry.typeName));
           return Result<ZfaStoreMutation, AppFailure>.err(
             AppFailure.storage(
               message:
@@ -323,7 +217,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
             ),
           );
         }
-        _notify();
+        _notify(this);
         return Result<ZfaStoreMutation, AppFailure>.ok(value);
     }
   }
@@ -335,10 +229,6 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     return where == null ? base : base.where(where);
   }
 
-  List<T> _snapshot(ZorphyFilter<T>? where) {
-    return query(where: where).all();
-  }
-
   /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].
   @override
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
@@ -347,12 +237,12 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     controller.onListen = () {
       subscription = _changes.stream.listen((_) {
         try {
-          controller.add(_snapshot(where));
+          controller.add(_snapshot(this, where));
         } on Object catch (error, stackTrace) {
           controller.addError(error, stackTrace);
         }
       }, onDone: () => controller.close());
-      controller.add(_snapshot(where));
+      controller.add(_snapshot(this, where));
     };
     controller.onCancel = () => subscription.cancel();
     return controller.stream;
@@ -371,74 +261,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
     ZfaQuery<T> query, {
     Duration debounce = Duration.zero,
   }) {
-    late final StreamController<List<T>> controller;
-    ZfaWatch<List<T>>? watch;
-    void Function()? stop;
-    Timer? timer;
-    List<T>? last;
-    var pending = false;
-
-    void emit() {
-      timer = null;
-      if (controller.isClosed) return;
-      if (controller.isPaused) {
-        pending = true;
-        return;
-      }
-      pending = false;
-      final next = watch!.value;
-      final previous = last;
-      if (previous != null && _sameEntities(previous, next)) return;
-      last = next;
-      controller.add(next);
-    }
-
-    void schedule() {
-      timer?.cancel();
-      if (debounce == Duration.zero) {
-        emit();
-        return;
-      }
-      timer = Timer(debounce, emit);
-    }
-
-    void detach() {
-      timer?.cancel();
-      timer = null;
-      stop?.call();
-      stop = null;
-      watch?.dispose();
-      watch = null;
-    }
-
-    controller = StreamController<List<T>>(
-      onListen: () {
-        if (_disposed) {
-          unawaited(controller.close());
-          return;
-        }
-        watch = _store.watchQuery(query);
-        stop = _store.onChange(schedule);
-        emit();
-      },
-      onResume: () {
-        if (pending) emit();
-      },
-      onCancel: () {
-        _queryWatches.remove(controller);
-        detach();
-      },
-    );
-    _queryWatches.add(controller);
-    return controller.stream;
-  }
-
-  bool _sameEntities(List<T> a, List<T> b) {
-    if (a.length != b.length) return false;
-    for (var index = 0; index < a.length; index++) {
-      if (a[index] != b[index]) return false;
-    }
-    return true;
+    return _watchQueryImpl(this, query, debounce: debounce);
   }
 
   /// The live [watchQuery] controllers, closed by [dispose].
@@ -459,11 +282,6 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
 
   bool _disposed = false;
 
-  void _notify() {
-    if (_changes.isClosed) return;
-    _changes.add(null);
-  }
-
   /// Hydrates every row the backing driver persisted for this entity type, each one decoded through the schema-migration and strict boundary seam, and mirrors the decoded rows into the store so [query] and [watch] agree with what was loaded.
   @override
   Future<Result<List<T>, AppFailure>> load() async {
@@ -478,7 +296,7 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
         ),
       );
     }
-    final decoded = await _decodeAll(rows);
+    final decoded = await _decodeAll(this, rows);
     if (decoded case Ok(:final value)) {
       for (final stale in _store.readAll<T>(_descriptor)) {
         _store.delete<T>(_descriptor, _descriptor.zfaPrincipalKeyOf(stale));
@@ -486,144 +304,8 @@ final class SqliteStoreAdapter<T extends ZorphyEntityBase>
       for (final entity in value) {
         _store.upsert<T>(_descriptor, entity);
       }
-      _notify();
+      _notify(this);
     }
     return decoded;
   }
-
-  Future<Result<List<T>, AppFailure>> _decodeAll(
-    List<Map<String, Object?>> rows,
-  ) async {
-    final decoded = <T>[];
-    for (final raw in rows) {
-      final result = _store.decode<T>(
-        _descriptor,
-        raw,
-        mode: ZorphyWireMode.strict,
-      );
-      switch (result) {
-        case Ok(:final value):
-          decoded.add(value);
-        case Err(:final failure):
-          return Result<List<T>, AppFailure>.err(failure);
-      }
-    }
-    return Result<List<T>, AppFailure>.ok(List<T>.unmodifiable(decoded));
-  }
-
-  /// Persists [entity] through the mechanism's rows driver.
-  Future<void> _persist(T entity) async {
-    await _rows.put(
-      _descriptor.typeName,
-      _descriptor.zfaPrincipalKeyOf(entity),
-      _descriptor.toWire(entity),
-    );
-  }
-
-  /// Persists every write [mutation] applied, in staged order.
-  Future<void> _flush(ZfaStoreMutation mutation) async {
-    for (final entry in mutation.entries) {
-      if (entry.kind == ZfaStoreMutationKind.delete) {
-        await _rows.erase(entry.typeName, entry.key);
-        continue;
-      }
-      final entity = entry.entity;
-      if (entity == null) continue;
-      await _rows.put(
-        entry.typeName,
-        entry.key,
-        _store.registry.require(entry.typeName).toWire(entity),
-      );
-    }
-  }
-
-  /// Puts the row for [key] back to [previous] (or removes it when there was
-  /// none), so a store write that failed after its row landed leaves disk at
-  /// the state memory holds.
-  Future<void> _restoreRow(Object key, T? previous) async {
-    try {
-      if (previous == null) {
-        await _rows.erase(_descriptor.typeName, key);
-      } else {
-        await _rows.put(
-          _descriptor.typeName,
-          key,
-          _descriptor.toWire(previous),
-        );
-      }
-    } on Object {
-      // Best effort: the caller still sees the original failure.
-    }
-  }
-
-  /// Puts [entity] back in the hot store after a failed persist.
-  void _restoreStore(T entity) {
-    try {
-      _store.upsert<T>(_descriptor, entity);
-    } on Object {
-      // Best effort: the caller still sees the original failure.
-    }
-  }
-
-  /// Replaces the store's view of each of [typeNames] with what the rows
-  /// driver holds, after a failed flush left the in-memory batch applied.
-  Future<void> _resync(Iterable<String> typeNames) async {
-    try {
-      for (final typeName in typeNames.toSet()) {
-        final descriptor = _store.registry.require(typeName);
-        final rows = await _rows.rows(typeName);
-        for (final stale in _store.readAll<ZorphyEntityBase>(descriptor)) {
-          _store.delete<ZorphyEntityBase>(
-            descriptor,
-            descriptor.zfaPrincipalKeyOf(stale),
-          );
-        }
-        for (final raw in rows) {
-          final decoded = _store.decode<ZorphyEntityBase>(
-            descriptor,
-            raw,
-            mode: ZorphyWireMode.strict,
-          );
-          if (decoded case Ok(:final value)) {
-            _store.upsert<ZorphyEntityBase>(descriptor, value);
-          }
-        }
-      }
-    } on Object {
-      // Best effort: the caller still sees the flush failure.
-    }
-  }
-
-  /// Re-reads the row under [key] from the rows driver into the hot store
-  /// after a lost compare-and-set race, so the loser's later reads see what
-  /// the winner wrote instead of its own stale observation.
-  Future<void> _refreshFromRows(Object key) async {
-    try {
-      final observed = await _rows.observe(_descriptor.typeName, key);
-      if (observed == null) {
-        _store.delete<T>(_descriptor, key);
-        return;
-      }
-      final decoded = _store.decode<T>(
-        _descriptor,
-        observed.row,
-        mode: ZorphyWireMode.strict,
-      );
-      if (decoded case Ok(:final value)) {
-        _store.upsert<T>(_descriptor, value);
-      }
-    } on Object {
-      // Best effort: the lost race already answers Ok(null).
-    }
-  }
-
-  AppFailure _casFailure(
-    String operation,
-    Object error,
-    StackTrace stackTrace, {
-    required String code,
-  }) => AppFailure.storage(
-    message: '$operation: ${AppFailure.from(error, stackTrace).message}',
-    code: code,
-  );
 }
