@@ -17,6 +17,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Lockfile has no sibling path entries
+        # Fails closed if pubspec.lock pins any dependency to a sibling
+        # checkout (path: "../..."), which clean CI runners cannot resolve.
+        # Legitimate in-repo vendored paths (e.g. third_party/*) do not start
+        # with "../" and are allowed.
+        run: |
+          if grep -nE 'path:[[:space:]]*"?\.\./' pubspec.lock; then
+            echo "::error::pubspec.lock contains a sibling path entry (path: \"../\"); it cannot resolve on clean CI runners"
+            exit 1
+          fi
+          echo "OK: pubspec.lock has no sibling path entries"
+
       - name: Install Dart SDK
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
