@@ -24,7 +24,7 @@ import 'zfa_freshness_adapter.dart';
 import 'zfa_persistence_policy.dart';
 
 /// The retained-read face the freshness layer needs from a durable adapter.
-abstract interface class RetainedReader<T extends ZorphyEntityBase> {
+abstract interface class RetainedReader<T extends ZorphyEntityBase<Object>> {
   /// The entity descriptor retained documents decode through.
   ZorphyEntityDescriptor<T> get descriptor;
 
@@ -44,7 +44,7 @@ abstract interface class RetainedReader<T extends ZorphyEntityBase> {
 /// Writes go to both the normalized [ZfaStore] mirror (so [query] / [watch]
 /// see them at once) and the durable backend; [load] rehydrates the mirror
 /// from the backend, applying TTL and retention as it goes.
-final class DurableDocumentAdapter<T extends ZorphyEntityBase>
+final class DurableDocumentAdapter<T extends ZorphyEntityBase<Object>>
     implements ZfaStoreAdapter<T>, RetainedReader<T> {
   /// Creates the adapter for [descriptor] over [backend].
   ///

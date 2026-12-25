@@ -637,26 +637,26 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: "7ad2dfe4762c9c4c3df2d988dae0b5ef9047b8865dbe7706b2de503813b3fa38"
+      sha256: "8740c8bce58215c7e9240ef055af2b5032d8efdf2ff37006c8ff6a7f17e08d23"
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.3"
+    version: "3.11.4"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: c0abf96d0b358c27a634aefb90ba2b09cfbe6782c61467532aa18a11c884c28f
+      sha256: cbb6ff7fc53149f234d9af3762bab8a904c9908a58f7834cbadae3debaa0b02a
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.3"
+    version: "3.11.4"
   zuraffa_ci:
     dependency: "direct dev"
     description:
       name: zuraffa_ci
-      sha256: "04231de6e1e7b08d7d9bffeddd12ddd090c1fd2b7940fcd7aac6bfec44cdc71f"
+      sha256: cffd12dd597ab5930b1a341d8de30023766fde66361fc8c927bf62120742c9b9
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.7"
+    version: "1.5.8"
   zuraffa_core:
     dependency: "direct main"
     description:
@@ -668,25 +668,26 @@ packages:
   zuraffa_minio:
     dependency: "direct main"
     description:
-      path: "../zuraffa_minio"
-      relative: true
-    source: path
-    version: "8.0.0-dev.63"
+      name: zuraffa_minio
+      sha256: bcf27a625b7cf3eadfdd789b4a09fae85da12e6b4c868c501feaf3b1548a31f8
+      url: "https://pub.dev"
+    source: hosted
+    version: "8.0.0-dev.66"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: "116c70580e6a4e0d641c9ae0e0f1d2874a1887a020ef9e70614d114fa5193481"
+      sha256: cc630e33e91ddbfe6c9b9d8a13390090bb880df4c9aca067e1d2368c7a87df82
       url: "https://pub.dev"
     source: hosted
-    version: "0.18.7"
+    version: "0.19.0"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_test
-      sha256: "48315b0065a25e24999698d500d8dbec97e7f87ffefc7ce519a6c10f33174639"
+      sha256: be252d1d8f7d6b7dacca5640c95852891b0f7ba900ef5e30a059fc63216ca5bd
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.6"
+    version: "2.0.7"
 sdks:
   dart: ">=3.14.0 <4.0.0"

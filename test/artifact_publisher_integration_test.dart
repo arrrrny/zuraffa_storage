@@ -291,7 +291,7 @@ void main() {
       () async {
         final taskId = 'test-json-${DateTime.now().millisecondsSinceEpoch}';
         final json = jsonEncode({
-          'products': [],
+          'products': <Map<String, dynamic>>[],
           'pagination': {'page': 1, 'total': 0},
         });
 
