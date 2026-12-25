@@ -13,3 +13,6 @@ zuraffa-core/
 # the per-run reports are regenerable evidence, never a source.
 mutation-out/
 .zread/
+
+# Sibling-override scratch file: never committed (issue #39).
+pubspec_overrides.yaml

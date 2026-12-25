@@ -40,23 +40,6 @@
       ]
     },
     {
-      "name": "zuraffa_minio",
-      "version": "8.0.0-dev.63",
-      "dependencies": [
-        "buffer",
-        "convert",
-        "crypto",
-        "http",
-        "intl",
-        "meta",
-        "mime",
-        "path",
-        "xml",
-        "zorphy_annotation",
-        "zuraffa_core"
-      ]
-    },
-    {
       "name": "xml",
       "version": "7.2.0",
       "dependencies": [
@@ -224,55 +207,21 @@
       "dependencies": []
     },
     {
-      "name": "path",
-      "version": "1.9.1",
-      "dependencies": []
-    },
-    {
-      "name": "mime",
-      "version": "2.1.0",
-      "dependencies": []
-    },
-    {
-      "name": "meta",
-      "version": "1.19.0",
-      "dependencies": []
-    },
-    {
-      "name": "intl",
-      "version": "0.20.3",
+      "name": "zuraffa_minio",
+      "version": "8.0.0-dev.63",
       "dependencies": [
-        "clock",
+        "buffer",
+        "convert",
+        "crypto",
+        "http",
+        "intl",
         "meta",
-        "path"
+        "mime",
+        "path",
+        "xml",
+        "zorphy_annotation",
+        "zuraffa_core"
       ]
-    },
-    {
-      "name": "http",
-      "version": "1.7.0",
-      "dependencies": [
-        "async",
-        "http_parser",
-        "meta",
-        "web"
-      ]
-    },
-    {
-      "name": "crypto",
-      "version": "3.0.8",
-      "dependencies": []
-    },
-    {
-      "name": "convert",
-      "version": "3.1.2",
-      "dependencies": [
-        "typed_data"
-      ]
-    },
-    {
-      "name": "buffer",
-      "version": "1.2.3",
-      "dependencies": []
     },
     {
       "name": "petitparser",
@@ -281,6 +230,11 @@
         "collection",
         "meta"
       ]
+    },
+    {
+      "name": "meta",
+      "version": "1.19.0",
+      "dependencies": []
     },
     {
       "name": "collection",
@@ -304,11 +258,6 @@
       ]
     },
     {
-      "name": "args",
-      "version": "2.7.0",
-      "dependencies": []
-    },
-    {
       "name": "analyzer",
       "version": "14.8.0",
       "dependencies": [
@@ -325,6 +274,21 @@
         "watcher",
         "yaml"
       ]
+    },
+    {
+      "name": "path",
+      "version": "1.9.1",
+      "dependencies": []
+    },
+    {
+      "name": "crypto",
+      "version": "3.0.8",
+      "dependencies": []
+    },
+    {
+      "name": "args",
+      "version": "2.7.0",
+      "dependencies": []
     },
     {
       "name": "yaml_edit",
@@ -422,6 +386,11 @@
       ]
     },
     {
+      "name": "mime",
+      "version": "2.1.0",
+      "dependencies": []
+    },
+    {
       "name": "json_annotation",
       "version": "4.12.0",
       "dependencies": [
@@ -474,6 +443,13 @@
         "pub_semver",
         "source_span",
         "yaml"
+      ]
+    },
+    {
+      "name": "convert",
+      "version": "3.1.2",
+      "dependencies": [
+        "typed_data"
       ]
     },
     {
@@ -543,6 +519,17 @@
       ]
     },
     {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
+        "matcher",
+        "meta"
+      ]
+    },
+    {
       "name": "source_gen",
       "version": "4.3.1",
       "dependencies": [
@@ -555,17 +542,6 @@
         "pub_semver",
         "source_span",
         "yaml"
-      ]
-    },
-    {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
       ]
     },
     {
@@ -706,24 +682,28 @@
       ]
     },
     {
-      "name": "clock",
-      "version": "1.1.3",
-      "dependencies": []
-    },
-    {
-      "name": "web",
-      "version": "1.1.2",
-      "dependencies": []
-    },
-    {
-      "name": "http_parser",
-      "version": "4.1.3",
+      "name": "http",
+      "version": "1.7.0",
       "dependencies": [
-        "collection",
-        "source_span",
-        "string_scanner",
-        "typed_data"
+        "async",
+        "http_parser",
+        "meta",
+        "web"
       ]
+    },
+    {
+      "name": "intl",
+      "version": "0.20.3",
+      "dependencies": [
+        "clock",
+        "meta",
+        "path"
+      ]
+    },
+    {
+      "name": "buffer",
+      "version": "1.2.3",
+      "dependencies": []
     },
     {
       "name": "native_toolchain_c",
@@ -761,6 +741,11 @@
       ]
     },
     {
+      "name": "web",
+      "version": "1.1.2",
+      "dependencies": []
+    },
+    {
       "name": "ffi",
       "version": "2.2.0",
       "dependencies": []
@@ -785,6 +770,16 @@
       "version": "1.0.1",
       "dependencies": [
         "web"
+      ]
+    },
+    {
+      "name": "http_parser",
+      "version": "4.1.3",
+      "dependencies": [
+        "collection",
+        "source_span",
+        "string_scanner",
+        "typed_data"
       ]
     },
     {
@@ -862,6 +857,11 @@
         "args",
         "yaml"
       ]
+    },
+    {
+      "name": "clock",
+      "version": "1.1.3",
+      "dependencies": []
     },
     {
       "name": "process",
