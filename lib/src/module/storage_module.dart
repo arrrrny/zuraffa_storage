@@ -64,13 +64,13 @@ final class StorageModule extends ZfaModule {
     ArtifactStore? artifactStore,
     ArtifactPublisher? artifactPublisher,
     ObjectStoragePort? objectStorage,
-    List<ZfaStoreAdapter<ZorphyEntityBase>> storeAdapters = const [],
+    List<ZfaStoreAdapter<ZorphyEntityBase<Object>>> storeAdapters = const [],
     Set<String> dependencies = const <String>{},
   }) => StorageModule._(
     artifactStore,
     artifactPublisher,
     objectStorage,
-    List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(storeAdapters),
+    List<ZfaStoreAdapter<ZorphyEntityBase<Object>>>.unmodifiable(storeAdapters),
     Set<String>.unmodifiable(dependencies),
   );
 
@@ -85,7 +85,7 @@ final class StorageModule extends ZfaModule {
   final ArtifactStore? _artifactStore;
   final ArtifactPublisher? _artifactPublisher;
   final ObjectStoragePort? _objectStorage;
-  final List<ZfaStoreAdapter<ZorphyEntityBase>> _storeAdapters;
+  final List<ZfaStoreAdapter<ZorphyEntityBase<Object>>> _storeAdapters;
 
   @override
   final Set<String> dependsOn;
@@ -103,7 +103,8 @@ final class StorageModule extends ZfaModule {
   ObjectStoragePort? get objectStorage => _objectStorage;
 
   /// The durable adapters this module registers on the builder.
-  List<ZfaStoreAdapter<ZorphyEntityBase>> get storeAdapters => _storeAdapters;
+  List<ZfaStoreAdapter<ZorphyEntityBase<Object>>> get storeAdapters =>
+      _storeAdapters;
 
   bool _started = false;
   bool _stopped = false;

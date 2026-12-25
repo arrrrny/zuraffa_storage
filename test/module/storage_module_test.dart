@@ -186,7 +186,7 @@ void main() {
 }
 
 /// A store adapter whose release always fails, to pin `stop()`'s contract.
-class _ThrowingAdapter implements ZfaStoreAdapter<ZorphyEntityBase> {
+class _ThrowingAdapter implements ZfaStoreAdapter<ZorphyEntityBase<Object>> {
   int disposeCalls = 0;
 
   @override
