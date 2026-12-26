@@ -5,7 +5,6 @@ analyzer:
     strict-casts: true
     strict-inference: true
     strict-raw-types: true
-  document_ignores: true
   exclude:
     - build/**
     - "**/*.g.dart"
