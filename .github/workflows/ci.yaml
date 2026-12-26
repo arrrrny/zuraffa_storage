@@ -11,7 +11,26 @@ permissions:
   contents: read
 
 jobs:
-  dart:
+  # The fleet's standardized dart gate (reusable-dart.yml): analyze
+  # (--fatal-infos), format, manifest-check (kernel profile), then the full
+  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci v1.5.8
+  # commit (`zuraffa_ci: ^1.5.8` in dev_dependencies — the audited ^1.5.7 is
+  # stale) so an engine release cannot change this repository's gate unnoticed.
+  # Every repo-specific gate below stays alongside it.
+  dart_gate:
+    name: dart_gate (reusable-dart)
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@ced1d6f225fbbe764f4910b34e171fa14ef03905 # v1.5.8
+    with:
+      test-concurrency: 2
+      manifest-profile: kernel
+
+  # Repo-specific gates the standardized dart_gate does not cover, kept
+  # alongside it — nothing dropped: the lockfile guard, the zfa proof chain
+  # (root + member), the public-API golden, the line-coverage floors (root and
+  # member), and the member package's own format/analyze. The root
+  # format/analyze/test the old job ran are now the standardized dart_gate
+  # (which scans more broadly: the whole root, not just lib test).
+  repo_gates:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -50,12 +69,6 @@ jobs:
       - name: Proof check (zuraffa_sqlite)
         working-directory: packages/zuraffa_sqlite
         run: zfa proof check
-
-      - name: Verify formatting
-        run: dart format --set-exit-if-changed lib test
-
-      - name: Analyze
-        run: dart analyze --fatal-infos lib test
 
       - name: Verify the public API golden
         run: ./tool/api_summary_regenerate.sh --check
