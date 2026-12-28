@@ -165,6 +165,21 @@
       ]
     },
     {
+      "name": "zuraffa_ci",
+      "version": "1.5.12",
+      "dependencies": [
+        "analyzer",
+        "args",
+        "cli_util",
+        "collection",
+        "http",
+        "path",
+        "pub_semver",
+        "yaml",
+        "yaml_edit"
+      ]
+    },
+    {
       "name": "zorphy_annotation",
       "version": "3.11.4",
       "dependencies": [
@@ -663,15 +678,6 @@
       ]
     },
     {
-      "name": "intl",
-      "version": "0.20.3",
-      "dependencies": [
-        "clock",
-        "meta",
-        "path"
-      ]
-    },
-    {
       "name": "http",
       "version": "1.7.0",
       "dependencies": [
@@ -679,6 +685,15 @@
         "http_parser",
         "meta",
         "web"
+      ]
+    },
+    {
+      "name": "intl",
+      "version": "0.20.3",
+      "dependencies": [
+        "clock",
+        "meta",
+        "path"
       ]
     },
     {
@@ -875,21 +890,6 @@
       "version": "3.2.0",
       "dependencies": [
         "meta"
-      ]
-    },
-    {
-      "name": "zuraffa_ci",
-      "version": "1.5.12",
-      "dependencies": [
-        "analyzer",
-        "args",
-        "cli_util",
-        "collection",
-        "http",
-        "path",
-        "pub_semver",
-        "yaml",
-        "yaml_edit"
       ]
     }
   ],
