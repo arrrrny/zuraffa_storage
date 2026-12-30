@@ -1,6 +1,6 @@
 name: zuraffa_storage
 description: S3/MinIO storage capability for Zuraffa - MinioClient and the artifact-upload hooks (optional companion package; issue #1661).
-version: 8.0.0-dev.70
+version: 8.0.0-dev.72
 homepage: https://zuraffa.com
 repository: https://github.com/arrrrny/zuraffa_storage
 issue_tracker: https://github.com/arrrrny/zuraffa_storage/issues
@@ -13,7 +13,7 @@ workspace:
 
 dependencies:
   # maintained fork of the abandoned minio package (xml 7 compatible)
-  zuraffa_minio: ^8.0.0-dev.70
+  zuraffa_minio: ^8.0.0-dev.72
   logging: ^1.3.0
   zuraffa_core: ^8.0.0-dev.58
   # generated @ZorphyEntity document parts import this at runtime
@@ -32,6 +32,10 @@ dev_dependencies:
   # workflow this repo pins (dc053b0) still drives upstream mutation_test.
   # Both stay until .github/workflows/mutation.yml moves to a post-0.18.0 pin.
   zuraffa_mutation_test: ^2.0.7
+
+# Fleet dev policy: sibling fleet checkouts resolve
+# not-yet-published constraints locally (dev mode;
+# stripped on publish).
 
 # Fleet dev policy: sibling fleet checkouts resolve
 # not-yet-published constraints locally (dev mode;

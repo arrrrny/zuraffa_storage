@@ -668,10 +668,9 @@ packages:
   zuraffa_minio:
     dependency: "direct main"
     description:
-      name: zuraffa_minio
-      sha256: "584bff7d918ca46368f6f8e88360b1c2573e4004b818ff679ab51f200f2e3bed"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../zuraffa_minio"
+      relative: true
+    source: path
     version: "8.0.0-dev.70"
   zuraffa_mutation_gate:
     dependency: "direct dev"

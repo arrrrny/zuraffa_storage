@@ -205,6 +205,7 @@ package:zuraffa_storage/zuraffa_storage.dart:
     pathPrefix (getter: String?)
     priority (getter: int)
     onPublish (method: Future<Result<void, AppFailure>> Function(ArtifactContext, {required ZfaContext context}))
+    shouldPublish (method: bool Function(ArtifactContext))
   MinIOUploadHook (class extends ArtifactHook):
     new (constructor: MinIOUploadHook Function({required String bucket, required MinioClient client, bool ensureBucketExists = false, String htmlContentType = 'text/html; charset=utf-8', String? pathPrefix}))
     fromParams (constructor: MinIOUploadHook Function({required String accessKey, required String bucket, required String endpoint, bool ensureBucketExists = false, String htmlContentType = 'text/html; charset=utf-8', String? pathPrefix, String region = 'us-east-1', required String secretKey}))
@@ -471,5 +472,5 @@ package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.58):
   Result (referenced)
 package:zuraffa_core/src/runtime/service/zfa_compute_pool.dart (^8.0.0-dev.58):
   ZfaComputePool (referenced)
-package:zuraffa_minio/src/minio_errors.dart (^8.0.0-dev.70):
+package:zuraffa_minio/src/minio_errors.dart (^8.0.0-dev.72):
   MinioS3Error (referenced)
