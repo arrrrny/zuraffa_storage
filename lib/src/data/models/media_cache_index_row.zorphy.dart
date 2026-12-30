@@ -266,7 +266,7 @@ abstract interface class MediaCacheIndexRowCopyWith {
     int? bytes,
     int? fetchedAt,
     int? lastUsed,
-    String? contentType,
+    Object? contentType = _sentinel,
   });
 }
 

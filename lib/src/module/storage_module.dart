@@ -16,7 +16,6 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../artifacts/artifact_hook.dart';

@@ -15,23 +15,23 @@ dependencies:
   # maintained fork of the abandoned minio package (xml 7 compatible)
   zuraffa_minio: ^8.0.0-dev.72
   logging: ^1.3.0
-  zuraffa_core: ^8.0.0-dev.58
+  zuraffa_core: ^8.0.0-dev.72
   # generated @ZorphyEntity document parts import this at runtime
-  zorphy_annotation: ^3.11.4
+  zorphy_annotation: ^3.11.8
 
 dev_dependencies:
-  zuraffa_ci: ^1.5.8
+  zuraffa_ci: ^1.5.14
   test: ^1.34.0
-  zorphy: ^3.11.4
+  zorphy: ^3.11.8
   build_runner: ^2.17.2
   lints: ^6.1.0
   # Generates/checks the committed api.txt public-API golden.
   api_summary: ^1.3.1
-  zuraffa_mutation_gate: ^0.19.0
+  zuraffa_mutation_gate: ^0.20.2
   # The gate 0.18.x sweeps with the maintained engine, while the reusable CI
   # workflow this repo pins (dc053b0) still drives upstream mutation_test.
   # Both stay until .github/workflows/mutation.yml moves to a post-0.18.0 pin.
-  zuraffa_mutation_test: ^2.0.7
+  zuraffa_mutation_test: ^2.0.11
 
 # Fleet dev policy: sibling fleet checkouts resolve
 # not-yet-published constraints locally (dev mode;
