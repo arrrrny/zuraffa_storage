@@ -4,11 +4,18 @@ on:
   push:
     branches: [master]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
 
 # Least privilege: the gate only reads the repository. A workflow without a
 # top-level block inherits the repository default, which may be read/write.
 permissions:
   contents: read
+
+concurrency:
+  # The PR number keys every pull_request action (including `closed`) to the
+  # same group, so merging a PR cancels the queued or running run for it.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The fleet's standardized dart gate (reusable-dart.yml): analyze
@@ -18,6 +25,7 @@ jobs:
   # stale) so an engine release cannot change this repository's gate unnoticed.
   # Every repo-specific gate below stays alongside it.
   dart_gate:
+    if: github.event.action != 'closed'
     name: dart_gate (reusable-dart)
     uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@ced1d6f225fbbe764f4910b34e171fa14ef03905 # v1.5.8
     with:
@@ -31,6 +39,7 @@ jobs:
   # format/analyze/test the old job ran are now the standardized dart_gate
   # (which scans more broadly: the whole root, not just lib test).
   repo_gates:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
