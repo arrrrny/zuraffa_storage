@@ -722,32 +722,34 @@ void main() {
   });
 
   group('endpoint with a port (#56)', () {
-    test('constructs with a port and round-trips PUT/GET with no HttpOverrides',
-        () async {
-      final server = _Loopback()..body = 'payload';
-      await server.start();
-      addTearDown(server.stop);
-      final ctx = ZfaContext.root();
-      final client = MinioClient(
-        endpoint: 'http://127.0.0.1:${server.port}',
-        accessKey: 'test-access-key',
-        secretKey: 'test-secret-key',
-      );
-      addTearDown(client.close);
+    test(
+      'constructs with a port and round-trips PUT/GET with no HttpOverrides',
+      () async {
+        final server = _Loopback()..body = 'payload';
+        await server.start();
+        addTearDown(server.stop);
+        final ctx = ZfaContext.root();
+        final client = MinioClient(
+          endpoint: 'http://127.0.0.1:${server.port}',
+          accessKey: 'test-access-key',
+          secretKey: 'test-secret-key',
+        );
+        addTearDown(client.close);
 
-      final put = await client.putObject(
-        bucket: 'bucket',
-        key: 'key',
-        data: 'payload',
-        context: ctx,
-      );
-      expect(put.isOk, isTrue, reason: 'putObject over the ported endpoint');
-      expect(server.requests.last.path, '/bucket/key');
+        final put = await client.putObject(
+          bucket: 'bucket',
+          key: 'key',
+          data: 'payload',
+          context: ctx,
+        );
+        expect(put.isOk, isTrue, reason: 'putObject over the ported endpoint');
+        expect(server.requests.last.path, '/bucket/key');
 
-      final get = await client.getObject('bucket', 'key', context: ctx);
-      expect(get.isOk, isTrue);
-      expect(get.valueOrNull, 'payload');
-    });
+        final get = await client.getObject('bucket', 'key', context: ctx);
+        expect(get.isOk, isTrue);
+        expect(get.valueOrNull, 'payload');
+      },
+    );
 
     test('a no-port endpoint still constructs', () {
       expect(
@@ -770,11 +772,8 @@ void main() {
         'http://host:9000/path', // path, not a base URL
       ]) {
         expect(
-          () => MinioClient(
-            endpoint: malformed,
-            accessKey: 'a',
-            secretKey: 's',
-          ),
+          () =>
+              MinioClient(endpoint: malformed, accessKey: 'a', secretKey: 's'),
           throwsArgumentError,
           reason: 'malformed endpoint "$malformed" must be rejected',
         );
