@@ -392,49 +392,24 @@ final class _LoopbackS3Server {
       .replaceAll('>', '&gt;');
 }
 
-final class _RedirectingOverrides extends HttpOverrides {
-  _RedirectingOverrides(this.port);
-
-  final int port;
-
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    final client = super.createHttpClient(context);
-    client.connectionFactory = (uri, proxyHost, proxyPort) =>
-        Socket.startConnect(InternetAddress.loopbackIPv4, port);
-    return client;
-  }
-}
-
 Future<void> _runReq02() async {
   final ctx = ZfaContext.root();
   final server = _LoopbackS3Server();
   await server.start();
-  // WORKAROUND(minio-client-endpoint-port): https://github.com/arrrrny/zuraffa_storage/issues/56 — .workarounds/minio-client-endpoint-port/workaround.md
-  // MinioClient rejects endpoints containing a port (`http://127.0.0.1:<port>`).
-  // Omit the port in `endpoint` and redirect sockets to `server.port`.
   final client = MinioClient(
-    endpoint: 'http://127.0.0.1',
+    endpoint: server.endpoint,
     accessKey: 'minioadmin',
     secretKey: 'minioadmin',
   );
   final ObjectStoragePort port = client;
   try {
-    await HttpOverrides.runZoned(
-      () => _exerciseReq02(server, client, port, ctx),
-      createHttpClient: (_) =>
-          _RedirectingOverrides(server.port).createHttpClient(null),
-    );
+    await _exerciseReq02(server, client, port, ctx);
   } finally {
     client.close();
     await server.stop();
   }
 
-  stdout.writeln(
-    '[WORKAROUND arrrrny/zuraffa_storage#56] REQ-02: '
-    'MinioClient, ObjectStoragePort & MinIO upload hooks '
-    '(used HttpOverrides socket redirect because endpoint port is rejected)',
-  );
+  _pass('REQ-02', 'MinioClient, ObjectStoragePort & MinIO upload hooks');
 }
 
 Future<void> _exerciseReq02(
