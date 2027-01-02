@@ -125,25 +125,6 @@ class MinioClient implements ObjectStoragePort {
   static T _unwrap<T>(Result<T, AppFailure> result) =>
       result.fold((value) => value, (failure) => throw failure);
 
-  /// Runs [body] under the caller's context and normalizes every error.
-  Future<Result<T, AppFailure>> _guard<T>({
-    required ZfaContext context,
-    required String operation,
-    required Future<T> Function() body,
-  }) async {
-    final abort = context.abortFailure;
-    if (abort != null) return Result<T, AppFailure>.err(abort);
-    try {
-      final value = await body();
-      context.throwIfCancelled();
-      return Result<T, AppFailure>.ok(value);
-    } on Object catch (error, stackTrace) {
-      final failure = mapFailure(error, stackTrace, operation);
-      _logger.warning('$operation failed: ${failure.message}');
-      return Result<T, AppFailure>.err(failure);
-    }
-  }
-
   /// Maps a raw error onto the v8 failure vocabulary.
   ///
   /// Public for tests: the mapping is a pure function and the S3 error
