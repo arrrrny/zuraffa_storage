@@ -55,28 +55,67 @@ class MinioClient implements ObjectStoragePort {
     required this.secretKey,
     this.region = 'us-east-1',
     this.pathStyle = true,
-  }) : _delegate =
-           official.Minio.create(
-             endPoint: _stripScheme(endpoint),
-             accessKey: accessKey,
-             secretKey: secretKey,
-             region: region,
-             useSSL: endpoint.startsWith('https'),
-             pathStyle: pathStyle,
-           ).getOrElse(
-             () => throw ArgumentError.value(
-               endpoint,
-               'endpoint',
-               'not a valid MinIO endpoint',
-             ),
-           );
+  }) : _delegate = _buildDelegate(
+         endpoint: endpoint,
+         accessKey: accessKey,
+         secretKey: secretKey,
+         region: region,
+         pathStyle: pathStyle,
+       );
+
+  /// Builds the delegate from [endpoint], parsing it into a bare host and an
+  /// optional port instead of handing `host:port` to the vendor as `endPoint`.
+  static official.Minio _buildDelegate({
+    required String endpoint,
+    required String accessKey,
+    required String secretKey,
+    required String region,
+    required bool pathStyle,
+  }) {
+    final uri = _parseEndpoint(endpoint);
+    return official.Minio.create(
+      endPoint: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      accessKey: accessKey,
+      secretKey: secretKey,
+      region: region,
+      useSSL: uri.scheme == 'https',
+      pathStyle: pathStyle,
+    ).getOrElse(
+      () => throw ArgumentError.value(
+        endpoint,
+        'endpoint',
+        'not a valid MinIO endpoint',
+      ),
+    );
+  }
+
+  /// Parses [endpoint] into the pieces the delegate needs.
+  ///
+  /// Accepts a plain `http://host[:port]` / `https://host[:port]` base URL and
+  /// rejects anything else with an [ArgumentError]: a missing scheme or host, a
+  /// non-numeric or out-of-range port, or a path/query/fragment (the endpoint
+  /// is a base URL, not an object path).
+  static Uri _parseEndpoint(String endpoint) {
+    final uri = Uri.tryParse(endpoint);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        (uri.hasPort && (uri.port < 1 || uri.port > 65535)) ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/')) {
+      throw ArgumentError.value(
+        endpoint,
+        'endpoint',
+        'not a valid MinIO endpoint',
+      );
+    }
+    return uri;
+  }
 
   @override
   String get id => 'minio-object-storage';
-
-  static String _stripScheme(String url) {
-    return url.replaceFirst(RegExp(r'^https?://'), '');
-  }
 
   /// Unwraps a typed MinIO [Result], rethrowing its [AppFailure].
   ///
@@ -85,25 +124,6 @@ class MinioClient implements ObjectStoragePort {
   /// the operation name.
   static T _unwrap<T>(Result<T, AppFailure> result) =>
       result.fold((value) => value, (failure) => throw failure);
-
-  /// Runs [body] under the caller's context and normalizes every error.
-  Future<Result<T, AppFailure>> _guard<T>({
-    required ZfaContext context,
-    required String operation,
-    required Future<T> Function() body,
-  }) async {
-    final abort = context.abortFailure;
-    if (abort != null) return Result<T, AppFailure>.err(abort);
-    try {
-      final value = await body();
-      context.throwIfCancelled();
-      return Result<T, AppFailure>.ok(value);
-    } on Object catch (error, stackTrace) {
-      final failure = mapFailure(error, stackTrace, operation);
-      _logger.warning('$operation failed: ${failure.message}');
-      return Result<T, AppFailure>.err(failure);
-    }
-  }
 
   /// Maps a raw error onto the v8 failure vocabulary.
   ///

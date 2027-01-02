@@ -70,3 +70,30 @@ String _sanitizeHeaderValue(String value) {
   return '[sanitized len=${normalized.length}] '
       '${normalized.length > _headerPreviewLength ? '$preview...' : preview}';
 }
+
+// ---------------------------------------------------------------------------
+// MinioClient guard
+// ---------------------------------------------------------------------------
+
+/// Library-private extension holding [MinioClient]'s per-operation guard so
+/// the core part stays under the 600-line ceiling.
+extension _MinioClientGuard on MinioClient {
+  /// Runs [body] under the caller's context and normalizes every error.
+  Future<Result<T, AppFailure>> _guard<T>({
+    required ZfaContext context,
+    required String operation,
+    required Future<T> Function() body,
+  }) async {
+    final abort = context.abortFailure;
+    if (abort != null) return Result<T, AppFailure>.err(abort);
+    try {
+      final value = await body();
+      context.throwIfCancelled();
+      return Result<T, AppFailure>.ok(value);
+    } on Object catch (error, stackTrace) {
+      final failure = MinioClient.mapFailure(error, stackTrace, operation);
+      MinioClient._logger.warning('$operation failed: ${failure.message}');
+      return Result<T, AppFailure>.err(failure);
+    }
+  }
+}
