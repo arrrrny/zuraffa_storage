@@ -2,7 +2,8 @@
 // header sanitization and the request shapes. A loopback HTTP server stands in
 // for MinIO: an HttpOverrides connection factory redirects the delegate's
 // sockets to it, so the wrapper runs end to end without a server or a port in
-// the endpoint.
+// the endpoint. One group covers the reported defect instead: a full endpoint
+// with a port, with no HttpOverrides.
 
 import 'dart:async';
 import 'dart:convert';
@@ -717,6 +718,67 @@ void main() {
       expect(records, isNotEmpty);
       expect(records.first.level, Level.WARNING);
       expect(records.first.message, contains('putObject(bucket/key) failed'));
+    });
+  });
+
+  group('endpoint with a port (#56)', () {
+    test('constructs with a port and round-trips PUT/GET with no HttpOverrides',
+        () async {
+      final server = _Loopback()..body = 'payload';
+      await server.start();
+      addTearDown(server.stop);
+      final ctx = ZfaContext.root();
+      final client = MinioClient(
+        endpoint: 'http://127.0.0.1:${server.port}',
+        accessKey: 'test-access-key',
+        secretKey: 'test-secret-key',
+      );
+      addTearDown(client.close);
+
+      final put = await client.putObject(
+        bucket: 'bucket',
+        key: 'key',
+        data: 'payload',
+        context: ctx,
+      );
+      expect(put.isOk, isTrue, reason: 'putObject over the ported endpoint');
+      expect(server.requests.last.path, '/bucket/key');
+
+      final get = await client.getObject('bucket', 'key', context: ctx);
+      expect(get.isOk, isTrue);
+      expect(get.valueOrNull, 'payload');
+    });
+
+    test('a no-port endpoint still constructs', () {
+      expect(
+        () => MinioClient(
+          endpoint: 'http://127.0.0.1',
+          accessKey: 'a',
+          secretKey: 's',
+        ),
+        returnsNormally,
+      );
+    });
+
+    test('rejects endpoints with no scheme, no host, or an invalid port', () {
+      for (final malformed in [
+        '127.0.0.1:9000', // no scheme
+        'localhost:9000', // no scheme
+        'http://', // no host
+        'http://host:notaport', // non-numeric port
+        'http://host:99999', // out-of-range port
+        'http://host:9000/path', // path, not a base URL
+      ]) {
+        expect(
+          () => MinioClient(
+            endpoint: malformed,
+            accessKey: 'a',
+            secretKey: 's',
+          ),
+          throwsArgumentError,
+          reason: 'malformed endpoint "$malformed" must be rejected',
+        );
+      }
     });
   });
 }
